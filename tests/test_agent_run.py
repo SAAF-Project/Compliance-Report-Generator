@@ -22,6 +22,7 @@ from saaf.core.agent import ComplianceAgent, ComplianceReportError
 from saaf.core.llm import LLMError, LLMResponse
 from saaf.core.models import AuditInput, ComplianceReport
 from tests import endpoints as E
+from tests.report_fixtures import complete_framework_fixture
 from tests.test_llm import _completion, _Server
 
 # ---------------------------------------------------------------------------
@@ -40,7 +41,7 @@ def _make_input() -> AuditInput:
 
 def _report_dict() -> dict:
     """A minimal schema-valid model response."""
-    return {
+    return complete_framework_fixture({
         "mandatory_regulations": [],
         "framework_assessments": [],
         "gap_risk_summary": {
@@ -50,7 +51,7 @@ def _report_dict() -> dict:
             "estimated_remediation_effort": "Medium",
             "executive_summary": "Test summary.",
         },
-    }
+    }, _make_input())
 
 
 def _response(text: str) -> LLMResponse:
@@ -103,14 +104,14 @@ class TestAgentRunSuccess(_AgentTestCase):
         report, _ = self.agent.run(_make_input())
         self.assertEqual(report.gap_risk_summary.critical_gaps, ["Gap A"])
 
-    def test_prose_wrapped_json_is_extracted(self):
+    def test_prose_wrapped_json_is_rejected(self):
         self._respond_with(
             "Here is the report you asked for:\n"
             + json.dumps(_report_dict())
             + "\nLet me know if you need changes."
         )
-        report, _ = self.agent.run(_make_input())
-        self.assertEqual(report.gap_risk_summary.critical_gaps, ["Gap A"])
+        with self.assertRaises(ComplianceReportError):
+            self.agent.run(_make_input())
 
 
 # ---------------------------------------------------------------------------

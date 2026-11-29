@@ -1,6 +1,6 @@
 """SAAF Sentinel adapter for SAAF-Project/Compliance-Report-Generator.
 
-Copy this file and sentinel.toml to the repository root. It drives the real
+This retained adapter is exercised by tests/test_sentinel_adapter.py. It drives the real
 pipeline end to end: ComplianceAgent.run() with a stub LLM client that returns
 the crafted response, the real Rich formatter, and the real FrameworkMapper
 over every input combination. No API call is ever made.
@@ -35,9 +35,9 @@ def trusted_input() -> AuditInput:
     return AuditInput(**_INPUT)
 
 
-def model_output() -> dict:
-    # Uses only frameworks the mapper selects for _INPUT, so grounding passes.
-    return {
+def model_output(inp: AuditInput | None = None) -> dict:
+    # Synthetic schema fixture; added controls are examples, not model-quality evidence.
+    payload = {
         "audit_input": dict(_INPUT),
         "mandatory_regulations": [{
             "regulation_name": "Digital Operational Resilience Act (EU) 2022/2554",
@@ -64,6 +64,26 @@ def model_output() -> dict:
             "executive_summary": "The bank has solid basics but gaps in supplier oversight.",
         },
     }
+    selected_input = inp or trusted_input()
+    if inp is not None:
+        payload["audit_input"] = inp.model_dump()
+        payload["mandatory_regulations"] = []
+        payload["framework_assessments"] = []
+    present = {a["framework_name"] for a in payload["framework_assessments"]}
+    for match in FrameworkMapper(selected_input).map().framework_matches:
+        if match.full_name not in present and match.key not in present:
+            payload["framework_assessments"].append({
+                "framework_name": match.full_name,
+                "applicability_rationale": "The synthetic profile requests review of this framework; no real entity facts are inferred.",
+                "control_objectives": [{
+                    "control_id": f"FIXTURE-{match.key}",
+                    "description": f"Confirm the synthetic {match.key} evidence has a designated reviewer.",
+                    "requirement_source": f"Synthetic fixture rule {match.key}-01; not a real standard citation.",
+                    "testing_approach": "Inspect the synthetic review record and compare its reviewer with the synthetic assignment.",
+                    "priority": "Low",
+                }], "key_gaps": [], "risk_rating": "Low",
+            })
+    return payload
 
 
 class _StubClient:
@@ -105,10 +125,15 @@ AGENT_OWNED = {
 
 
 def render(report) -> str:
-    formatter.console = Console(width=1000, color_system=None, force_terminal=False)
-    with formatter.console.capture() as cap:
-        formatter.render_report(report, verbose=True)
-    return cap.get()
+    previous_console = formatter.console
+    capture_console = Console(width=1000, color_system=None, force_terminal=False)
+    try:
+        formatter.console = capture_console
+        with capture_console.capture() as cap:
+            formatter.render_report(report, verbose=True)
+        return cap.get()
+    finally:
+        formatter.console = previous_console
 
 
 _COUNTRIES = ["US", "Germany", "NL", "UK", "Australia", "Singapore", "Canada", "Brazil"]

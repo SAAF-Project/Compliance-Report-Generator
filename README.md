@@ -10,7 +10,7 @@ Identifies all applicable regulatory frameworks for a financial entity and produ
 ## How to run
 
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 
 # Interactive mode
 python cli.py
@@ -178,11 +178,21 @@ See [AUDIT-CRITERIA.md](AUDIT-CRITERIA.md) for control objectives, acceptance cr
 ## Tests
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests
 ```
 
-CI (`.github/workflows/tests.yml`) runs the same suite on every pull request and push to `main`, and posts a short test report as a PR comment and job summary. The suite makes no API calls.
+CI (`.github/workflows/tests.yml`) runs the same suite on every pull request and push to `main`, with read-only repository permissions. Results appear in the job log and the `test-results` artifact; no write token or PR comment is needed. Model responses are mocked; HTTP tests use only a local loopback server. External clause-source e2e tests remain separate and opt-in locally.
+
+The `Offline adapter contract` workflow replaces an invalid `sentinel.yml` that contained Python source. Run its real parse/render/mapping paths locally with:
+
+```bash
+.venv/bin/python -m unittest tests.test_sentinel_adapter -v
+```
+
+These tests use synthetic model responses, the real validation/grounding and Rich renderer, and all 2,400 built-in mapping profiles. They ensure the existing regulatory matrix's selected keys survive the framework limit. The eight topic-prioritised matches are retained **plus** any otherwise omitted matrix keys; profiles may now exceed eight frameworks. Prompt size can grow, so live cost/output-quality evaluation is still needed. The matrix's legal applicability and extraterritorial rules are unchanged and not independently validated by these tests.
+
+The full Sentinel kit is absent and **not assessed**. The adapter test does not certify model safety, terminal markup safety (existing PR #54), or semantic report completeness. `sentinel.toml` is retained for future integration; it is not an active scan configuration in this workflow.
 
 ## Dependencies
 
@@ -194,3 +204,44 @@ scripts/compile-requirements.sh
 ```
 
 Review the diff of the regenerated files in the pull request. Dependabot proposes updates to the `.in` files; regenerate the lockfiles in the same pull request.
+
+
+## Complete-response follow-up (29 November 2026)
+
+The agent accepts a final provider response only after its normal termination
+(`end_turn` for Anthropic; `stop` for the OpenAI-compatible adapter). All final
+text blocks participate in the answer; tool requests, refusals, malformed content
+and truncated responses fail without another model attempt. Anthropic thinking
+and redacted-thinking metadata remain supported. The compatible adapter retains
+its documented leading `<think>` envelope without stripping tags inside JSON data.
+
+The report must be one complete JSON object, optionally enclosed by one complete
+Markdown fence. Surrounding prose, duplicate fields, non-finite numbers and
+non-object roots are rejected; no inner object is salvaged. Every requested mapped
+framework must have exactly one assessment after alias resolution. Missing,
+duplicate, ambiguous or unmapped assessments fail before returning a report or
+writing its optional audit record. Each assessment also requires a nonblank
+applicability rationale and at least one control with nonblank identifier,
+description, requirement source and testing approach. A legitimate empty
+`key_gaps` list remains allowed; the check does not impose a control-count quota.
+This checks the requested list and rejects contentless controls, not whether
+the underlying legal mapping or assessment content is correct. Mandatory regulation
+names remain grounded; this repair does not add new jurisdiction or applicability rules.
+
+Original PR #82's historical evaluation evidence was adopted through #85 before
+this follow-up. Those four author-reported runs are historical evidence for their
+stated version/provider; no new provider evaluation was performed here. All earlier
+test cases remain, with complete synthetic fixtures and corrections to earlier
+expectations that accepted prose salvage, duplicate aliases or empty answers.
+`tests/test_response_completeness.py` adds independent two-framework contract tests,
+actual SDK object checks, fake provider envelopes and preservation of prior audit
+evidence on rejected input. Success fixtures contain explicitly synthetic review
+controls and source labels; they do not prove real control quality or citation
+accuracy. Live source tests remain separate.
+
+Model-supplied IDs/timestamps, valid-run audit-file collisions, legal applicability,
+Rich markup (original draft #54), semantic accuracy and production authorization
+remain separate issues in #74 and the existing contributor PRs. The opt-in
+`e2e-clauses.yml` workflow still uses floating Action tags; pinning those remains
+a separate follow-up. The changed PR workflows do not establish that every
+repository workflow is pinned.

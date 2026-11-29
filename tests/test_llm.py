@@ -125,10 +125,10 @@ class TestOpenAICompatibleClient(_ServerTestCase):
         resp = OpenAICompatibleClient("", "m", 5, server.url).complete("s", "u", 1)
         self.assertEqual(resp.text, '{"a": 1}')
 
-    def test_null_content_becomes_empty_text(self):
+    def test_null_content_is_rejected(self):
         server = self.serve(body=_completion(None))
-        resp = OpenAICompatibleClient("", "m", 5, server.url).complete("s", "u", 1)
-        self.assertEqual(resp.text, "")
+        with self.assertRaises(LLMError):
+            OpenAICompatibleClient("", "m", 5, server.url).complete("s", "u", 1)
 
     def test_4xx_is_not_retryable(self):
         server = self.serve(status=401, body={"error": "bad key"})
@@ -158,7 +158,7 @@ class TestOpenAICompatibleClient(_ServerTestCase):
         server = self.serve(body={"unexpected": "shape"})
         with self.assertRaises(LLMError) as ctx:
             OpenAICompatibleClient("", "m", 5, server.url).complete("s", "u", 1)
-        self.assertIn("choices[0].message.content", str(ctx.exception))
+        self.assertIn("complete choice", str(ctx.exception))
         self.assertFalse(ctx.exception.retryable)
 
     def test_non_json_response_is_rejected(self):

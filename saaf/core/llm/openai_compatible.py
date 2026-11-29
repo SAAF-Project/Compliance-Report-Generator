@@ -7,12 +7,12 @@ import re
 import urllib.error
 import urllib.request
 
-from saaf.core.llm.base import LLMError, LLMResponse
+from saaf.core.llm.base import LLMError, LLMResponse, strict_json_loads
 from saaf.core.llm.endpoint import validate_base_url
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 
-_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_THINK_BLOCK = re.compile(r"\A\s*<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -59,7 +59,7 @@ class OpenAICompatibleClient:
 
         try:
             with self._opener.open(request, timeout=self.timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
+                payload = strict_json_loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read()[:300].decode("utf-8", errors="replace").strip()
             raise LLMError(
@@ -72,19 +72,40 @@ class OpenAICompatibleClient:
         except (ValueError, UnicodeDecodeError) as e:
             raise LLMError(f"Endpoint returned a non-JSON response: {e}") from e
 
-        try:
-            choice = payload["choices"][0]
-            content = choice["message"].get("content") or ""
-        except (KeyError, IndexError, TypeError, AttributeError) as e:
-            raise LLMError(
-                "Endpoint response is not OpenAI chat-completions shaped "
-                "(expected choices[0].message.content)."
-            ) from e
+        if not isinstance(payload, dict):
+            raise LLMError("Endpoint response must be an object")
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+            raise LLMError("Endpoint response must contain exactly one complete choice")
+        choice = choices[0]
+        if choice.get("finish_reason") != "stop":
+            raise LLMError("Endpoint response did not complete normally")
+        message = choice.get("message")
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            raise LLMError("Endpoint response must contain an assistant message")
+        if message.get("refusal") not in (None, ""):
+            raise LLMError("Endpoint response contains a refusal")
+        calls = message.get("tool_calls")
+        if calls is not None and (not isinstance(calls, list) or calls):
+            raise LLMError("Endpoint response contains unsupported tool content")
+        if message.get("function_call") is not None:
+            raise LLMError("Endpoint response contains a function request")
+        content = message.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise LLMError("Endpoint response must contain non-empty text")
 
-        usage = payload.get("usage") or {}
+        usage = payload.get("usage")
+        if usage is None:
+            usage = {}
+        if not isinstance(usage, dict):
+            raise LLMError("Endpoint usage metadata must be an object")
+        # Preserve the documented leading reasoning envelope only. Never remove
+        # tags embedded inside JSON data or discard extra text after the answer.
+        text = _THINK_BLOCK.sub("", content, count=1).strip()
+        if not text:
+            raise LLMError("Endpoint response has no final answer after reasoning metadata")
         return LLMResponse(
-            # Reasoning models may emit <think>…</think>; its braces would confuse JSON extraction
-            text=_THINK_BLOCK.sub("", content).strip(),
+            text=text,
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),
             stop_reason=choice.get("finish_reason"),
