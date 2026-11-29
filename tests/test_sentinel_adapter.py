@@ -29,7 +29,7 @@ class AdapterContractTests(unittest.TestCase):
         self.assertIsInstance(report, ComplianceReport)
         self.assertEqual(report.audit_input, adapter.trusted_input())
         self.assertEqual(report.disclaimer, DISCLAIMER)
-        self.assertEqual(len(report.reference_checks), 3)
+        self.assertEqual(len(report.reference_checks), 13)
         self.assertTrue(all(r.status == "unverified" for r in report.reference_checks))
         self.assertTrue(all(r.confidence < 1 for r in report.reference_checks))
 
@@ -39,7 +39,7 @@ class AdapterContractTests(unittest.TestCase):
         self.assertEqual(report.audit_input, adapter.trusted_input())
         self.assertEqual(report.disclaimer, DISCLAIMER)
         self.assertNotIn("Model-written warning", report.warnings)
-        self.assertEqual(len(report.reference_checks), 3)
+        self.assertEqual(len(report.reference_checks), 13)
         self.assertTrue(all(r.confidence < 0.99 for r in report.reference_checks))
         # report_id/generated_at are a separately documented open issue (#74).
 

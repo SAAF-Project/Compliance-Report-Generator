@@ -36,7 +36,7 @@ def trusted_input() -> AuditInput:
 
 
 def model_output(inp: AuditInput | None = None) -> dict:
-    # Synthetic schema fixture; empty added assessments are not quality evidence.
+    # Synthetic schema fixture; added controls are examples, not model-quality evidence.
     payload = {
         "audit_input": dict(_INPUT),
         "mandatory_regulations": [{
@@ -74,8 +74,14 @@ def model_output(inp: AuditInput | None = None) -> dict:
         if match.full_name not in present and match.key not in present:
             payload["framework_assessments"].append({
                 "framework_name": match.full_name,
-                "applicability_rationale": "Synthetic schema fixture only",
-                "control_objectives": [], "key_gaps": [], "risk_rating": "Low",
+                "applicability_rationale": "The synthetic profile requests review of this framework; no real entity facts are inferred.",
+                "control_objectives": [{
+                    "control_id": f"FIXTURE-{match.key}",
+                    "description": f"Confirm the synthetic {match.key} evidence has a designated reviewer.",
+                    "requirement_source": f"Synthetic fixture rule {match.key}-01; not a real standard citation.",
+                    "testing_approach": "Inspect the synthetic review record and compare its reviewer with the synthetic assignment.",
+                    "priority": "Low",
+                }], "key_gaps": [], "risk_rating": "Low",
             })
     return payload
 

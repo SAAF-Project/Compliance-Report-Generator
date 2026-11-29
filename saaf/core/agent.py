@@ -291,6 +291,20 @@ class ComplianceAgent:
                 "Report has incomplete framework assessments: " + ", ".join(sorted(missing)),
                 raw_response=raw_json,
             )
+        for assessment in report.framework_assessments:
+            if not assessment.applicability_rationale.strip() or not assessment.control_objectives:
+                raise ComplianceReportError(
+                    f"Framework assessment has no substantive control assessment: {assessment.framework_name!r}",
+                    raw_response=raw_json,
+                )
+            for objective in assessment.control_objectives:
+                fields = (objective.control_id, objective.description,
+                          objective.requirement_source, objective.testing_approach)
+                if any(not value.strip() for value in fields):
+                    raise ComplianceReportError(
+                        f"Framework assessment has an incomplete control objective: {assessment.framework_name!r}",
+                        raw_response=raw_json,
+                    )
 
     @staticmethod
     def _extract_json_object(text: str) -> str:

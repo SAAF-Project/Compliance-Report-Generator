@@ -220,7 +220,11 @@ Markdown fence. Surrounding prose, duplicate fields, non-finite numbers and
 non-object roots are rejected; no inner object is salvaged. Every requested mapped
 framework must have exactly one assessment after alias resolution. Missing,
 duplicate, ambiguous or unmapped assessments fail before returning a report or
-writing its optional audit record. This checks the requested list, not whether
+writing its optional audit record. Each assessment also requires a nonblank
+applicability rationale and at least one control with nonblank identifier,
+description, requirement source and testing approach. A legitimate empty
+`key_gaps` list remains allowed; the check does not impose a control-count quota.
+This checks the requested list and rejects contentless controls, not whether
 the underlying legal mapping or assessment content is correct. Mandatory regulation
 names remain grounded; this repair does not add new jurisdiction or applicability rules.
 
@@ -231,9 +235,13 @@ test cases remain, with complete synthetic fixtures and corrections to earlier
 expectations that accepted prose salvage, duplicate aliases or empty answers.
 `tests/test_response_completeness.py` adds independent two-framework contract tests,
 actual SDK object checks, fake provider envelopes and preservation of prior audit
-evidence on rejected input. Empty synthetic assessment content is fixture setup,
-not proof of useful controls or model quality. Live source tests remain separate.
+evidence on rejected input. Success fixtures contain explicitly synthetic review
+controls and source labels; they do not prove real control quality or citation
+accuracy. Live source tests remain separate.
 
 Model-supplied IDs/timestamps, valid-run audit-file collisions, legal applicability,
 Rich markup (original draft #54), semantic accuracy and production authorization
-remain separate issues in #74 and the existing contributor PRs.
+remain separate issues in #74 and the existing contributor PRs. The opt-in
+`e2e-clauses.yml` workflow still uses floating Action tags; pinning those remains
+a separate follow-up. The changed PR workflows do not establish that every
+repository workflow is pinned.

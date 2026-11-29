@@ -67,14 +67,21 @@ class TestWholeReportResponse(unittest.TestCase):
                 synthetic_agent(text).run(adapter.trusted_input())
 
     def test_missing_or_duplicate_assessment_never_replaces_prior_audit_evidence(self):
-        for defect in ("missing", "empty", "duplicate"):
+        for defect in ("missing", "empty", "duplicate", "no_controls", "blank_rationale", "blank_control"):
             payload = adapter.model_output()
             if defect == "missing":
                 payload["framework_assessments"].pop()
             elif defect == "empty":
                 payload["framework_assessments"] = []
-            else:
+            elif defect == "duplicate":
                 payload["framework_assessments"].append(deepcopy(payload["framework_assessments"][0]))
+            elif defect == "no_controls":
+                for assessment in payload["framework_assessments"]:
+                    assessment["control_objectives"] = []
+            elif defect == "blank_rationale":
+                payload["framework_assessments"][0]["applicability_rationale"] = "  "
+            else:
+                payload["framework_assessments"][0]["control_objectives"][0]["description"] = "  "
             with tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "previous.json"
                 path.write_bytes(b"previous reviewed evidence")
@@ -99,7 +106,11 @@ class TestExplicitFrameworkContract(unittest.TestCase):
         payload["mandatory_regulations"] = []
         payload["framework_assessments"] = [{
             "framework_name": name, "applicability_rationale": "Synthetic fixture",
-            "control_objectives": [], "key_gaps": [], "risk_rating": "Low",
+            "control_objectives": [{
+                "control_id": "SYN-01", "description": "Verify the synthetic review record",
+                "requirement_source": "Synthetic procedure section 1",
+                "testing_approach": "Inspect the synthetic reviewer and approval fields", "priority": "Low",
+            }], "key_gaps": [], "risk_rating": "Low",
         } for name in names]
         return synthetic_agent("")._parse_and_validate(json.dumps(payload), adapter.trusted_input())
 
@@ -113,6 +124,23 @@ class TestExplicitFrameworkContract(unittest.TestCase):
             with self.subTest(names=names), self.assertRaises(ComplianceReportError) as ctx:
                 ComplianceAgent._check_grounding(self.report(names), self.mapping, "ORIGINAL")
             self.assertEqual(ctx.exception.raw_response, "ORIGINAL")
+
+    def test_contentless_assessments_cannot_satisfy_framework_coverage(self):
+        for field, value in (("applicability_rationale", " "), ("control_objectives", [])):
+            report = self.report(["F_A", "F_B"])
+            setattr(report.framework_assessments[0], field, value)
+            with self.subTest(field=field), self.assertRaises(ComplianceReportError):
+                ComplianceAgent._check_grounding(report, self.mapping)
+        for field in ("control_id", "description", "requirement_source", "testing_approach"):
+            report = self.report(["F_A", "F_B"])
+            setattr(report.framework_assessments[0].control_objectives[0], field, " \n")
+            with self.subTest(field=field), self.assertRaises(ComplianceReportError):
+                ComplianceAgent._check_grounding(report, self.mapping)
+
+    def test_one_meaningful_control_with_no_reported_gaps_remains_compatible(self):
+        report = self.report(["F_A", "F_B"])
+        self.assertTrue(all(len(a.control_objectives) == 1 and a.key_gaps == [] for a in report.framework_assessments))
+        ComplianceAgent._check_grounding(report, self.mapping)
 
     def test_shared_ambiguous_alias_cannot_be_assigned_to_the_first_framework(self):
         self.mapping.framework_matches[1].full_name = "Second synthetic framework (AAA)"

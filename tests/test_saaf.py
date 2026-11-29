@@ -347,8 +347,11 @@ class TestGroundingCheck(unittest.TestCase):
                 for n in reg_names
             ],
             framework_assessments=[
-                {"framework_name": n, "applicability_rationale": "r",
-                 "control_objectives": [], "key_gaps": [], "risk_rating": "High"}
+                {"framework_name": n, "applicability_rationale": "Synthetic scoped framework review",
+                 "control_objectives": [{"control_id": "SYN-01", "description": "Verify a synthetic review record",
+                                         "requirement_source": "Synthetic review procedure",
+                                         "testing_approach": "Inspect the synthetic record for reviewer approval", "priority": "Low"}],
+                 "key_gaps": [], "risk_rating": "High"}
                 for n in fw_names
             ],
             gap_risk_summary={

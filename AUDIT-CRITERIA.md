@@ -494,15 +494,20 @@ re-running a provider or changing the nine SAAF organization standards.
 | Existing criterion / boundary | Current implementation evidence | Limit |
 |---|---|---|
 | CO-1.22 requested framework coverage | `TestExplicitFrameworkContract`, `TestWholeReportResponse`: missing or empty assessment sets fail. | Completeness of the requested mapped set, not legal applicability or semantic assessment quality. |
+| CO-1.15 rationale / control content | Empty or whitespace-only rationales and control fields, and empty control lists, fail before returning a report. | Presence of nonblank text does not establish accuracy; one control and an empty gap list remain compatible. |
 | CO-1.23 uniqueness | The same tests reject repeated aliases and ambiguous matches; each supported alias works alone. | No new framework or source mapping. |
 | CO-2.1 / CO-2.3–CO-2.6 JSON and shape | Whole JSON or a complete fence; typed rejection of wrong roots, duplicate fields, non-finite values and invalid schema. | Existing model/schema metadata rules are unchanged. |
 | CO-2.2 historical prose extraction | Deliberately no longer supported: extra prose fails rather than salvaging an inner object. | The historical criterion/evidence is retained; strict rejection is a proposed replacement at the next criterion review, not a silently adopted organization-wide norm. |
 | Provider termination / issue #74 item 9 | `TestAnthropicCompleteContent`, `TestOpenAICompleteContent`, `TestWholeReportResponse`: all final text and normal stop, no retry of malformed or incomplete content. | Real SDK objects and fake responses only; no live provider/quality acceptance. |
-| Evidence on rejected runs | Missing/duplicate framework reports leave existing local audit files unchanged. | Successful runs can still overwrite a repeated model-controlled ID; that separate #74 issue remains open. |
+| Evidence on rejected runs | Missing, duplicate or contentless framework reports leave existing local audit files unchanged. | Successful runs can still overwrite a repeated model-controlled ID; that separate #74 issue remains open. |
 
 All 240 earlier unittest cases remain (one deliberate live-source skip); previous
 false-green expectations and incomplete synthetic success fixtures were corrected.
 The added tests contain a manually specified two-framework contract, separately
-from helper fixtures that fill requested lists for unrelated test behavior.
+from helper fixtures that fill requested lists with explicit synthetic review
+controls for unrelated test behavior. Their invented source labels are not real
+standard citations or evidence of model quality.
 Historical source PR #82 is preserved through integration #85; existing draft
 security/egress contributions retain their own scope and authorship.
+The unchanged opt-in `e2e-clauses.yml` still uses floating Action tags; this
+follow-up does not claim all workflows are commit-pinned.

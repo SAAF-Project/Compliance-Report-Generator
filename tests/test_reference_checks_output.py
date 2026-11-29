@@ -66,7 +66,11 @@ class TestAgentReferenceChecks(_AgentTestCase):
     def test_every_reference_is_labelled_unverified_with_a_score(self):
         report = self._run()
         checks = {c.location: c for c in report.reference_checks}
-        self.assertEqual(set(checks), {"H-1", "H-2", "H-3", "H-4"})
+        expected = {"H-1", "H-2", "H-3", "H-4"} | {
+            "FIXTURE-CSA_CCM", "FIXTURE-GDPR", "FIXTURE-HITRUST_CSF", "FIXTURE-ISO_27001",
+            "FIXTURE-NIST_CSF", "FIXTURE-PCI_DSS", "FIXTURE-SOC2", "FIXTURE-CCPA_CPRA", "FIXTURE-ISO_31000",
+        }
+        self.assertEqual(set(checks), expected)
         for c in checks.values():
             self.assertEqual(c.status, "unverified")
             self.assertGreaterEqual(c.confidence, 0.0)
@@ -89,12 +93,12 @@ class TestAgentReferenceChecks(_AgentTestCase):
 
     def test_malformed_model_supplied_reference_checks_do_not_fail_validation(self):
         report = self._run(reference_checks="not a list")
-        self.assertEqual(len(report.reference_checks), 4)
+        self.assertEqual(len(report.reference_checks), 13)
 
     def test_reference_checks_present_in_json_output(self):
         report = self._run()
         dumped = json.loads(report.model_dump_json())
-        self.assertEqual(len(dumped["reference_checks"]), 4)
+        self.assertEqual(len(dumped["reference_checks"]), 13)
         self.assertEqual({c["status"] for c in dumped["reference_checks"]}, {"unverified"})
 
 
