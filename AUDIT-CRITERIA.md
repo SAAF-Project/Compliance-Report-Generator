@@ -483,3 +483,26 @@ The repaired `.github/workflows/sentinel.yml` runs `tests/test_sentinel_adapter.
 The adapter checks existing CO-1.16–CO-1.20 (prompt membership and grounding), CO-1.25–CO-1.29 (reference evidence), CO-2.5 (schema validation), and CO-3.4/CO-3.12 (agent-owned disclaimer/warnings). Matrix-key retention and console restoration are additional regression checks, not new approved SAAF standards. Use the commit and CI run linked in the repair PR as the evidence version.
 
 Open items stay open: Rich markup injection has a separate contribution in PR #54; model-controlled report IDs/timestamps, extraterritorial applicability and incomplete model reports remain in issue #74. Missing live evaluations and the full Sentinel scan are **not assessed**, regardless of a passing offline CI job.
+
+
+## November 29 complete-response follow-up — scoped evidence
+
+The historical assessment and author-reported live runs above remain bound to
+their named revisions. This follow-up changes runtime boundaries without
+re-running a provider or changing the nine SAAF organization standards.
+
+| Existing criterion / boundary | Current implementation evidence | Limit |
+|---|---|---|
+| CO-1.22 requested framework coverage | `TestExplicitFrameworkContract`, `TestWholeReportResponse`: missing or empty assessment sets fail. | Completeness of the requested mapped set, not legal applicability or semantic assessment quality. |
+| CO-1.23 uniqueness | The same tests reject repeated aliases and ambiguous matches; each supported alias works alone. | No new framework or source mapping. |
+| CO-2.1 / CO-2.3–CO-2.6 JSON and shape | Whole JSON or a complete fence; typed rejection of wrong roots, duplicate fields, non-finite values and invalid schema. | Existing model/schema metadata rules are unchanged. |
+| CO-2.2 historical prose extraction | Deliberately no longer supported: extra prose fails rather than salvaging an inner object. | The historical criterion/evidence is retained; strict rejection is a proposed replacement at the next criterion review, not a silently adopted organization-wide norm. |
+| Provider termination / issue #74 item 9 | `TestAnthropicCompleteContent`, `TestOpenAICompleteContent`, `TestWholeReportResponse`: all final text and normal stop, no retry of malformed or incomplete content. | Real SDK objects and fake responses only; no live provider/quality acceptance. |
+| Evidence on rejected runs | Missing/duplicate framework reports leave existing local audit files unchanged. | Successful runs can still overwrite a repeated model-controlled ID; that separate #74 issue remains open. |
+
+All 240 earlier unittest cases remain (one deliberate live-source skip); previous
+false-green expectations and incomplete synthetic success fixtures were corrected.
+The added tests contain a manually specified two-framework contract, separately
+from helper fixtures that fill requested lists for unrelated test behavior.
+Historical source PR #82 is preserved through integration #85; existing draft
+security/egress contributions retain their own scope and authorship.

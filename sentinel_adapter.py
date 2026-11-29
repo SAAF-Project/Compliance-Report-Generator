@@ -35,9 +35,9 @@ def trusted_input() -> AuditInput:
     return AuditInput(**_INPUT)
 
 
-def model_output() -> dict:
-    # Uses only frameworks the mapper selects for _INPUT, so grounding passes.
-    return {
+def model_output(inp: AuditInput | None = None) -> dict:
+    # Synthetic schema fixture; empty added assessments are not quality evidence.
+    payload = {
         "audit_input": dict(_INPUT),
         "mandatory_regulations": [{
             "regulation_name": "Digital Operational Resilience Act (EU) 2022/2554",
@@ -64,6 +64,20 @@ def model_output() -> dict:
             "executive_summary": "The bank has solid basics but gaps in supplier oversight.",
         },
     }
+    selected_input = inp or trusted_input()
+    if inp is not None:
+        payload["audit_input"] = inp.model_dump()
+        payload["mandatory_regulations"] = []
+        payload["framework_assessments"] = []
+    present = {a["framework_name"] for a in payload["framework_assessments"]}
+    for match in FrameworkMapper(selected_input).map().framework_matches:
+        if match.full_name not in present and match.key not in present:
+            payload["framework_assessments"].append({
+                "framework_name": match.full_name,
+                "applicability_rationale": "Synthetic schema fixture only",
+                "control_objectives": [], "key_gaps": [], "risk_rating": "Low",
+            })
+    return payload
 
 
 class _StubClient:

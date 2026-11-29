@@ -26,6 +26,7 @@ from saaf.core.mapper import FrameworkMapper  # noqa: E402
 from saaf.core.models import ComplianceReport  # noqa: E402
 from saaf.output.formatter import render_references_note  # noqa: E402
 from saaf.prompts.system_prompt import build_system_prompt  # noqa: E402
+from tests.report_fixtures import complete_framework_fixture  # noqa: E402
 
 
 def _control(cid, source):
@@ -53,7 +54,7 @@ def _response(**extra) -> dict:
         "risk_rating": "High",
     }]
     data.update(extra)
-    return data
+    return complete_framework_fixture(data, _make_input())
 
 
 class TestAgentReferenceChecks(_AgentTestCase):

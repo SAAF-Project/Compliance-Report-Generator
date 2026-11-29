@@ -90,12 +90,12 @@ class AdapterContractTests(unittest.TestCase):
         self.assertIn("APRA_CPS234", mapping.applicable_framework_keys)
         self.assertIn(FRAMEWORK_REGISTRY["APRA_CPS234"]["full_name"],
                       build_system_prompt(inp, mapping))
-        payload = adapter.model_output()
-        payload["mandatory_regulations"] = []
-        payload["framework_assessments"][0]["framework_name"] = "APRA_CPS234"
-        payload["framework_assessments"][0]["control_objectives"] = []
+        payload = adapter.model_output(inp)
+        assessment = next(a for a in payload["framework_assessments"]
+                          if a["framework_name"] == FRAMEWORK_REGISTRY["APRA_CPS234"]["full_name"])
+        assessment["framework_name"] = "APRA_CPS234"
         report = adapter.parse(json.dumps(payload), inp)
-        self.assertEqual(report.framework_assessments[0].framework_name, "APRA_CPS234")
+        self.assertIn("APRA_CPS234", [a.framework_name for a in report.framework_assessments])
 
     def test_mapping_key_order_matches_report_order_and_is_repeatable(self):
         first = FrameworkMapper(adapter.trusted_input()).map()

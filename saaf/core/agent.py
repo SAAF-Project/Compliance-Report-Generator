@@ -4,7 +4,6 @@ Compliance agent — orchestrates the mapper → prompt builder → LLM API → 
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import time
@@ -16,6 +15,7 @@ from pydantic import ValidationError
 from config import Config
 from saaf.core.audit_trail import AuditTrail, sanitize_endpoint, utc_now
 from saaf.core.llm import LLMError, create_client
+from saaf.core.llm.base import strict_json_loads
 from saaf.core.mapper import FrameworkMapper, FrameworkMatch, MappingResult
 from saaf.core.models import DISCLAIMER, AuditInput, ComplianceReport, ReferenceCheck
 from saaf.core.reference_check import UNVERIFIED_NOTE, check_references
@@ -195,6 +195,11 @@ class ComplianceAgent:
                 "output_tokens": response.output_tokens,
                 "stop_reason": response.stop_reason,
             }
+            expected_stop = "end_turn" if self.config.provider == "anthropic" else "stop"
+            if response.stop_reason != expected_stop:
+                raise ComplianceReportError("Model response did not complete normally")
+            if not isinstance(response.text, str) or not response.text.strip():
+                raise ComplianceReportError("Model response contains no complete text")
             return response.text
 
         raise ComplianceReportError(
@@ -205,6 +210,8 @@ class ComplianceAgent:
         self, raw_json: str, audit_input: AuditInput
     ) -> ComplianceReport:
         """Extract JSON from the model's response, parse, and validate."""
+        if not isinstance(raw_json, str) or not raw_json.strip():
+            raise ComplianceReportError("Model response must be non-empty text")
         log.debug("Raw response: %d chars", len(raw_json))
         cleaned = self._extract_json_object(raw_json)
         if len(cleaned) != len(raw_json):
@@ -212,13 +219,14 @@ class ComplianceAgent:
                       len(cleaned), len(raw_json) - len(cleaned))
 
         try:
-            data = json.loads(cleaned)
-        except json.JSONDecodeError as e:
-            log.error("JSON parse failed at char %d: %s", e.pos, e.msg)
+            data = strict_json_loads(cleaned)
+        except (ValueError, TypeError, RecursionError) as e:
             raise ComplianceReportError(
-                f"Model returned invalid JSON: {e}",
+                "Model returned invalid or ambiguous JSON",
                 raw_response=raw_json,
             ) from e
+        if not isinstance(data, dict):
+            raise ComplianceReportError("Model response must be a JSON object", raw_response=raw_json)
 
         log.debug("JSON parsed OK  keys=%s", list(data.keys()))
 
@@ -260,44 +268,37 @@ class ComplianceAgent:
         (mapper regulation keys are framework keys), so both lists are checked
         against the mapped frameworks.
         """
-        allowed = [_name_aliases(m) for m in mapping.framework_matches]
-        names = [a.framework_name for a in report.framework_assessments]
-        names += [r.regulation_name for r in report.mandatory_regulations]
-        ungrounded = [
-            n for n in names
-            if not any(_normalise_name(n) in aliases for aliases in allowed)
-        ]
+        allowed = {m.key: _name_aliases(m) for m in mapping.framework_matches}
 
-        if ungrounded:
-            log.error("Grounding check failed: not in mapping: %s", ungrounded)
+        def canonical(name):
+            matches = [key for key, aliases in allowed.items() if _normalise_name(name) in aliases]
+            if len(matches) != 1:
+                reason = "outside the mapped set" if not matches else "ambiguous in the mapped set"
+                raise ComplianceReportError(
+                    f"Report references frameworks/regulations {reason}: {name!r}",
+                    raw_response=raw_json,
+                )
+            return matches[0]
+
+        represented = [canonical(a.framework_name) for a in report.framework_assessments]
+        for requirement in report.mandatory_regulations:
+            canonical(requirement.regulation_name)
+        if len(represented) != len(set(represented)):
+            raise ComplianceReportError("Report repeats a mapped framework assessment", raw_response=raw_json)
+        missing = set(allowed) - set(represented)
+        if not represented or missing:
             raise ComplianceReportError(
-                "Report references frameworks/regulations outside the mapped set: "
-                + ", ".join(repr(n) for n in ungrounded),
+                "Report has incomplete framework assessments: " + ", ".join(sorted(missing)),
                 raw_response=raw_json,
             )
 
     @staticmethod
     def _extract_json_object(text: str) -> str:
-        """
-        Robustly extract the outermost JSON object from the model's response.
+        """Accept whole JSON, optionally enclosed by one complete Markdown fence.
 
-        Handles:
-          - Clean JSON with no surrounding text
-          - Markdown code fences (```json ... ```)
-          - Preamble prose before the opening brace
-          - Trailing prose after the closing brace
+        Surrounding prose is not discarded: the caller's strict parser must
+        inspect the complete final answer rather than salvage an inner object.
         """
         text = text.strip()
-
-        # 1. Strip markdown fences first
-        text = re.sub(r"^```(?:json)?\s*\n?", "", text, flags=re.IGNORECASE)
-        text = re.sub(r"\n?```\s*$", "", text).strip()
-
-        # 2. Slice from the first '{' to the last '}', discarding any surrounding prose
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            return text[start : end + 1]
-
-        # 3. Couldn't locate JSON object — return as-is and let json.loads report the error
-        return text
+        fenced = re.fullmatch(r"```(?:json)?\s*\n?(.*?)\n?```", text, flags=re.IGNORECASE | re.DOTALL)
+        return fenced.group(1).strip() if fenced else text

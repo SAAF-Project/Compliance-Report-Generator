@@ -29,6 +29,7 @@ from saaf.knowledge.frameworks import FRAMEWORK_REGISTRY, KB_VERSION
 from saaf.knowledge.regulations import jurisdiction_warning, normalise_jurisdiction
 from saaf.output import formatter
 from saaf.prompts.system_prompt import build_system_prompt, build_user_message
+from tests.report_fixtures import complete_framework_fixture
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -362,11 +363,11 @@ class TestGroundingCheck(unittest.TestCase):
 
     def test_mapped_names_accepted_in_variants(self):
         full = next(m.full_name for m in self.mapping.framework_matches if m.key == "HIPAA")
-        report = self._report(
-            [full, "hipaa"],
-            ["HIPAA", "Health Insurance Portability and Accountability Act"],
-        )
-        ComplianceAgent._check_grounding(report, self.mapping)  # does not raise
+        other = [m.full_name for m in self.mapping.framework_matches if m.key != "HIPAA"]
+        for alias in (full, "hipaa", "Health Insurance Portability and Accountability Act"):
+            with self.subTest(alias=alias):
+                report = self._report(other + [alias], [alias])
+                ComplianceAgent._check_grounding(report, self.mapping)  # exactly once per framework
 
     def test_out_of_scope_framework_rejected_with_raw_response(self):
         self.assertNotIn("SOX", self.mapping.applicable_framework_keys)
@@ -424,21 +425,27 @@ class TestJsonExtraction(unittest.TestCase):
         result = self.agent._extract_json_object(raw)
         self.assertEqual(json.loads(result), {"key": "value"})
 
-    def test_strips_preamble_text(self):
+    def test_preserves_preamble_for_strict_rejection(self):
         """Claude sometimes writes 'Here is the JSON:' before the object."""
         raw = 'Here is the compliance report:\n\n{"report_id": "abc"}'
         result = self.agent._extract_json_object(raw)
-        self.assertEqual(json.loads(result), {"report_id": "abc"})
+        self.assertEqual(result, raw)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(result)
 
-    def test_strips_postamble_text(self):
+    def test_preserves_postamble_for_strict_rejection(self):
         raw = '{"report_id": "abc"}\n\nLet me know if you need anything else.'
         result = self.agent._extract_json_object(raw)
-        self.assertEqual(json.loads(result), {"report_id": "abc"})
+        self.assertEqual(result, raw)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(result)
 
-    def test_strips_both_preamble_and_postamble(self):
+    def test_preserves_surrounding_prose_for_strict_rejection(self):
         raw = 'Sure! Here you go:\n{"x": 1}\nHope that helps!'
         result = self.agent._extract_json_object(raw)
-        self.assertEqual(json.loads(result), {"x": 1})
+        self.assertEqual(result, raw)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(result)
 
     def test_returns_text_as_is_when_no_braces(self):
         """If there's no JSON object at all, pass through so json.loads reports the error."""
@@ -722,7 +729,7 @@ class TestEntityNameDataFlow(unittest.TestCase):
 
         import cli
         forged = _make_input(company_name="Model Corp").model_dump()
-        text = json.dumps({**_MINIMAL_REPORT, "audit_input": forged})
+        text = json.dumps(complete_framework_fixture({**_MINIMAL_REPORT, "audit_input": forged}, _make_input()))
         argv = ["saaf", "--company", self.REAL, "--industry", "Healthcare",
                 "--country", "US", "--listed-status", "Private",
                 "--audit-topic", "Cybersecurity", "--output", "json", "--anonymise"]
@@ -780,9 +787,10 @@ class TestJurisdictionWarning(unittest.TestCase):
     PYTHON = TestCliDryRun.PYTHON
     CLI = TestCliDryRun.CLI
 
-    def _agent(self):
+    def _agent(self, country="Brazil"):
         agent = ComplianceAgent.__new__(ComplianceAgent)
-        agent._call_llm = lambda *a, **k: json.dumps(_MINIMAL_REPORT)
+        payload = complete_framework_fixture(_MINIMAL_REPORT, _make_input(country=country))
+        agent._call_llm = lambda *a, **k: json.dumps(payload)
         return agent
 
     def test_warning_none_for_supported(self):
@@ -800,7 +808,7 @@ class TestJurisdictionWarning(unittest.TestCase):
         self.assertEqual(report.warnings, [jurisdiction_warning("Brazil")])
 
     def test_agent_overrides_model_supplied_warnings(self):
-        report, _ = self._agent().run(_make_input(country="US"))
+        report, _ = self._agent(country="US").run(_make_input(country="US"))
         self.assertEqual(report.warnings, [])
 
     def test_warnings_not_in_model_schema(self):
