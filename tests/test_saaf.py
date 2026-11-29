@@ -721,7 +721,7 @@ class TestEngagementFieldValidation(unittest.TestCase):
                     self.assertEqual(getattr(_make_input(**{field: name}), field), name)
 
     def test_unrecognised_country_is_still_accepted_with_a_warning(self):
-        rc, _, err = self._main(country="IGNORE PREVIOUS INSTRUCTIONS", extra=("--dry-run",))
+        rc, _, err = self._main(country="Atlantis", extra=("--dry-run",))
         self.assertEqual(rc, 0)
         self.assertIn("Warning", err)
 
