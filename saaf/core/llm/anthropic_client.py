@@ -33,8 +33,6 @@ class AnthropicClient:
     def complete(self, system: str, user: str, max_tokens: int) -> LLMResponse:
         anthropic = self._anthropic
         try:
-            full_text = ""
-            thinking_chars = 0
             with self.client.messages.stream(
                 model=self.model,
                 max_tokens=max_tokens,
@@ -42,15 +40,8 @@ class AnthropicClient:
                 system=system,
                 messages=[{"role": "user", "content": user}],
             ) as stream:
-                for event in stream:
-                    if (
-                        event.type == "content_block_delta"
-                        and hasattr(event.delta, "type")
-                    ):
-                        if event.delta.type == "text_delta":
-                            full_text += event.delta.text
-                        elif event.delta.type == "thinking_delta":
-                            thinking_chars += len(event.delta.thinking)
+                for _event in stream:
+                    pass  # The final SDK message is the complete response snapshot.
                 final = stream.get_final_message()
         except anthropic.APIStatusError as e:
             raise LLMError(
@@ -59,11 +50,29 @@ class AnthropicClient:
         except anthropic.APIConnectionError as e:
             raise LLMError(f"Connection error: {e}", retryable=True) from e
 
+        if getattr(final, "stop_reason", None) != "end_turn":
+            raise LLMError("Anthropic response did not complete normally")
+        if not isinstance(getattr(final, "content", None), list) or not final.content:
+            raise LLMError("Anthropic response has no complete content")
+        text_blocks = []
+        thinking_chars = 0
+        for block in final.content:
+            kind = getattr(block, "type", None)
+            if kind == "text" and isinstance(getattr(block, "text", None), str):
+                text_blocks.append(block.text)
+            elif kind == "thinking" and isinstance(getattr(block, "thinking", None), str) and isinstance(getattr(block, "signature", None), str):
+                thinking_chars += len(block.thinking)
+            elif kind == "redacted_thinking" and isinstance(getattr(block, "data", None), str):
+                continue  # Opaque provider metadata, never part of report text.
+            else:
+                raise LLMError("Anthropic response contains unsupported or malformed content")
+        text = "".join(text_blocks)
+        if not text.strip():
+            raise LLMError("Anthropic response has no complete text")
         if thinking_chars:
             log.debug("Thinking block: ~%d chars", thinking_chars)
-        text_blocks = [b.text for b in final.content if b.type == "text"]
         return LLMResponse(
-            text=text_blocks[-1] if text_blocks else full_text,
+            text=text,
             input_tokens=final.usage.input_tokens,
             output_tokens=final.usage.output_tokens,
             stop_reason=final.stop_reason,

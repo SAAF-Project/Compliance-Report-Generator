@@ -22,6 +22,7 @@ from saaf.core.agent import ComplianceAgent, ComplianceReportError
 from saaf.core.llm import LLMError, LLMResponse
 from saaf.core.models import AuditInput, ComplianceReport
 from tests import endpoints as E
+from tests.report_fixtures import complete_framework_fixture
 from tests.test_llm import _completion, _Server
 
 # ---------------------------------------------------------------------------
@@ -40,7 +41,7 @@ def _make_input() -> AuditInput:
 
 def _report_dict() -> dict:
     """A minimal schema-valid model response."""
-    return {
+    return complete_framework_fixture({
         "mandatory_regulations": [],
         "framework_assessments": [],
         "gap_risk_summary": {
@@ -50,7 +51,7 @@ def _report_dict() -> dict:
             "estimated_remediation_effort": "Medium",
             "executive_summary": "Test summary.",
         },
-    }
+    }, _make_input())
 
 
 def _response(text: str) -> LLMResponse:
@@ -103,14 +104,51 @@ class TestAgentRunSuccess(_AgentTestCase):
         report, _ = self.agent.run(_make_input())
         self.assertEqual(report.gap_risk_summary.critical_gaps, ["Gap A"])
 
-    def test_prose_wrapped_json_is_extracted(self):
+    def test_prose_wrapped_json_is_rejected(self):
         self._respond_with(
             "Here is the report you asked for:\n"
             + json.dumps(_report_dict())
             + "\nLet me know if you need changes."
         )
-        report, _ = self.agent.run(_make_input())
-        self.assertEqual(report.gap_risk_summary.critical_gaps, ["Gap A"])
+        with self.assertRaises(ComplianceReportError):
+            self.agent.run(_make_input())
+
+
+# ---------------------------------------------------------------------------
+# audit_input is agent-owned (issue #43)
+# ---------------------------------------------------------------------------
+
+class TestAuditInputAgentOwned(_AgentTestCase):
+
+    def test_different_audit_input_is_replaced_and_warned(self):
+        forged = {
+            "company_name": "Evil Corp",
+            "industry": "Technology",
+            "country": "Germany",
+            "listed_status": "Public",
+            "audit_topic": "Data Privacy",
+        }
+        self._respond_with(json.dumps({**_report_dict(), "audit_input": forged}))
+        with self.assertLogs("saaf.agent", level="WARNING") as cm:
+            report, _ = self.agent.run(_make_input())
+        self.assertEqual(report.audit_input, _make_input())
+        self.assertTrue(any("audit_input" in m for m in cm.output))
+        self.assertFalse(any("Evil Corp" in m for m in cm.output))
+
+    def test_invalid_audit_input_does_not_fail_validation(self):
+        for invalid in ({"industry": "Aliens"}, "not an object", ["x"]):
+            with self.subTest(invalid=invalid):
+                self._respond_with(json.dumps({**_report_dict(), "audit_input": invalid}))
+                report, _ = self.agent.run(_make_input())
+                self.assertEqual(report.audit_input, _make_input())
+
+    def test_exact_echo_is_not_warned_about(self):
+        echo = _make_input().model_dump()
+        self._respond_with(json.dumps({**_report_dict(), "audit_input": echo}))
+        with self.assertLogs("saaf.agent", level="INFO") as cm:
+            report, _ = self.agent.run(_make_input())
+        self.assertEqual(report.audit_input, _make_input())
+        self.assertFalse(any("audit_input" in m for m in cm.output))
 
 
 # ---------------------------------------------------------------------------
