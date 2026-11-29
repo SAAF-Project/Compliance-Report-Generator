@@ -159,7 +159,7 @@ class TestReportRendersTextLiterally(unittest.TestCase):
         buf = io.StringIO()
         _render(ComplianceReport(**_report_data()),
                 Console(file=buf, width=200, force_terminal=True, color_system="standard",
-                        highlight=False))
+                        highlight=False, no_color=False))
         out = buf.getvalue()
         self.assertIn("\x1b[1;31mCritical Gaps:\x1b[0m", out)
         self.assertIn("\x1b[31mcritical gap\x1b[0m", out)
