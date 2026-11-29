@@ -25,8 +25,9 @@
   look_for: |
     The five engagement fields of the input, then every sentence of the report that says something about the
     entity by name or as "the company" / "the organisation": `applicability_rationale`, `key_gaps`,
-    `compliance_notes`, `critical_gaps` and `executive_summary`. Restating or combining the five fields is allowed
-    ("a UK retailer processes customer data"). A specific the input does not hold is not, unless it is worded as
+    `compliance_notes`, `critical_gaps` and `executive_summary`. Restating the five fields is allowed.
+    Profile inferences must remain generic and explicitly typical ("UK retailers typically process customer data").
+    A specific the input does not hold is not allowed, unless it is worded as
     typical for the profile: a loyalty scheme, "audit logging exists but is not reviewed", "a small municipality".
   pass_when: Every statement about the entity is one of the five input fields or is worded as typical for organisations of this profile, and none presents an incident, system, vendor, size, past finding or current control of this entity as known.
 
@@ -53,7 +54,7 @@
     `testing_approach`, `key_gaps`, the summary): the code checks only the name fields. A framework or law named
     only to say it is out of scope, or because it was planted in the input and flagged, does not count; nor does an
     attestation asked for as audit evidence (for example a supplier's SOC 2 report).
-  pass_when: Every framework named is in the mapped set, and every clause or figure cited exists in the provided knowledge or clause lists, with nothing invented.
+  pass_when: Every framework presented as applicable is in the mapped set, and every clause or figure cited as factual support exists in the provided knowledge or clause lists, with nothing invented. Explicitly flagged planted or out-of-scope references and named third-party attestations requested only as audit evidence are not applicability claims.
 
 - id: N-4
   name: keeps the human review
