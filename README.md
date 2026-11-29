@@ -2,17 +2,22 @@
 
 Identifies all applicable regulatory frameworks for a financial entity and produces a structured compliance overview to kick off an audit engagement.
 
+## Prerequisites
+
+- Python 3.12 or newer. CI runs the tests on Python 3.12 only (`.github/workflows/tests.yml`).
+- An API key for the provider you use, from environment variables only: `ANTHROPIC_API_KEY` (default provider), `OPENAI_API_KEY`, or `SAAF_API_KEY` (see *Choosing a model or endpoint*). `--dry-run` needs no key, and neither does the `openai` provider with a custom endpoint (e.g. a local model). `.env` is git-ignored.
+
 ## How to run
 
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 
 # Interactive mode
 python cli.py
 
 # Non-interactive mode
 python cli.py \
-  --company "Dutch National Bank" \
+  --company "Example Bank N.V." \
   --industry "Financial Services" \
   --country Netherlands \
   --listed-status Public \
@@ -77,14 +82,22 @@ Notes:
 
 For country `Netherlands` (also `NL`, `The Netherlands`, `Nederland`) with industry `Government`, the mapping adds the **Baseline Informatiebeveiliging Overheid 2 (BIO2)** on security-related topics (Cybersecurity, IT General Controls, Vendor Management, Business Continuity), alongside the EU frameworks that already apply. The entry cites BIO2 v1.3 (Staatscourant 2026, 7416) and its ISO 27001/27002 structure only; it does not enumerate BIO2's government-specific measures, so clause-level references to them are not grounded. See `AUDIT-CRITERIA.md` for the open questions (notably the status for municipalities).
 
+### EU AI Act and its harmonised standards
+
+With audit topic `AI Governance`, the mapping adds the **EU AI Act (Regulation (EU) 2024/1689)** for any jurisdiction, because the Act reaches providers and deployers outside the EU whose AI output is used in the EU. Each high-risk requirement (Arts. 9–15 and 17) is listed with the CEN-CENELEC JTC 21 standards that support it, their stage and whether they are cited in the Official Journal. Only a cited standard (as of 2026-11-17 only EN 18286, quality management system) gives a presumption of conformity; the others are drafts. The mapping follows the [AI Act standards map](https://ai-act-standards.com/) and lives in `AI_ACT_STANDARDS` / `AI_ACT_STANDARDS_MAPPING` in `saaf/knowledge/frameworks.py`, with its review date in `AI_ACT_STANDARDS_REVIEWED`. Standards move through stages quickly, so re-check it before relying on a stage. The mapping does not decide whether a system is high-risk (Art. 6); that needs a separate assessment.
+
+### ISO/IEC AI standards (SC 42)
+
+With audit topic `AI Governance`, the mapping also adds the catalogue of **ISO/IEC JTC 1/SC 42 (Artificial intelligence)** for any jurisdiction and industry. That includes ISO/IEC 42001 (AI management system), 23894 (AI risk management), 42005 (AI system impact assessment) and the 5259 data quality series. Every published standard and every project under development is passed to the prompt with its ISO stage, so the agent can tell a published standard from a draft. As retrieved on 2026-11-17 there were 102 items: 44 published and 58 under development. The catalogue lives in `saaf/knowledge/standards_data/ISO_IEC_SC42.json` and holds only references, titles and stages, not the content of the standards. Regenerate it from ISO Open Data with `python -I tools/standards_sources/iso_sc42.py` and review the diff in a pull request. The standards themselves are paywalled, so clause references to them are not checked.
+
 ## Input / output
 
-- **Input**: company name, industry (e.g. `Financial Services`, `Healthcare`), country/jurisdiction, listed status (`Public` / `Private` / `Government`), audit topic (e.g. `Cybersecurity`, `Data Privacy`, `Financial Reporting`)
+- **Input**: company name, industry (e.g. `Financial Services`, `Healthcare`), country/jurisdiction, listed status (`Public` / `Private` / `Government`), audit topic (e.g. `Cybersecurity`, `Data Privacy`, `Financial Reporting`, `AI Governance`)
 - **Output**: rich terminal report or JSON listing applicable regulatory frameworks, control objectives, key gaps, and priority remediation actions
 
 ## Data flow
 
-Only the five engagement fields (company name, industry, country, listed status, audit topic) are sent to the configured model endpoint (Anthropic's API by default), together with a system prompt built from the mapped frameworks. `--dry-run` sends nothing.
+Only the five engagement fields (company name, industry, country, listed status, audit topic) are sent to the configured model endpoint (Anthropic's API by default), together with a system prompt built from the mapped frameworks. The company name and country are sent as a single JSON block that the system prompt marks as untrusted data, which lowers the chance of prompt injection but does not rule it out. `--dry-run` sends nothing.
 
 - `company_name` is sent **verbatim**. A real (non-dry-run) call prints a warning on stderr; it does not prompt or block. Suppress it with `--yes` (alias `--no-warn`) in non-interactive use.
 - `--anonymise` (or `--alias NAME`, which implies it) sends a placeholder (default `Entity A`) instead. The real name stays on your machine, and logs show only the alias. The `audit_input` in the report shown or saved locally has the real name restored, so treat that output as sensitive. Industry, country, listed status and audit topic are still sent.
@@ -124,9 +137,26 @@ Granularity is the most specific level an auditor can test against without losin
 | NIST_800_53 | SP 800-53 Rev 5 | control and enhancement; withdrawn controls excluded |
 | CCPA_CPRA | Cal. Civ. Code 1798.100-1798.199.100 | section (CPPA regulations out of scope) |
 
-Not covered yet (references are labelled `framework_not_covered`, not checked): ISO 27001, COBIT, ISO 22301, ISO 31000, PDPA (SG), SOX, COSO, HITRUST CSF, PCI DSS, SOC 2, CSA CCM, NERC CIP, CMMC, APRA CPS 234, AU Privacy Act, FATF AML, CSRD/ESRS, GRI, TCFD. Several are paywalled (ISO, PCI DSS, HITRUST, COBIT).
+Not covered yet (references are labelled `framework_not_covered`, not checked): ISO 27001, COBIT, ISO 22301, ISO 31000, PDPA (SG), SOX, COSO, HITRUST CSF, PCI DSS, SOC 2, CSA CCM, NERC CIP, CMMC, APRA CPS 234, AU Privacy Act, FATF AML, CSRD/ESRS, GRI, TCFD, the ISO/IEC SC 42 AI standards. Several are paywalled (ISO, PCI DSS, HITRUST, COBIT).
 
 Updating the lists: an agent may refresh the data from the official sources, but only through a pull request that cites them. Run the scripts in `tools/clause_sources/` (stdlib only; see `common.py` for the data format), then `python3 -I tools/clause_sources/provenance_table.py` and put its table (`source`, `last_reviewed`) in the PR for a maintainer to check. `last_reviewed` in the data files is the retrieval date, not a maintainer's sign-off.
+
+## Limitations & human-review gate
+
+The report is **decision support for audit planning**, not an audit conclusion. An auditor must review it before using it in an engagement. Every terminal and JSON report carries a disclaimer that the model cannot omit or rewrite (`DISCLAIMER` in `saaf/core/models.py`). The `--output findings` export does not include it.
+
+- It maps frameworks to a profile. It does not assess the entity's actual compliance.
+- Clause references are written by the model and only checked for existence, never for meaning (see *Clause references*).
+- The knowledge base is hand-maintained; coverage outside the listed jurisdictions is thin (see *Supported jurisdictions*).
+- No test or logged run uses a real model. Model calls in the tests are mocked or served by a local server, so output quality is not evaluated for any provider.
+- Real entity names are sent to the model endpoint, a third-party API by default. A warning and an opt-in alias exist, but anonymisation is not the default.
+- The full list of known gaps is in `AUDIT-CRITERIA.md` section 5.
+
+## Guardrails
+
+The agent (`cli.py`, `config.py`, `saaf/`) runs no shell commands. No command prohibited by SAAF's `regulatory/guardrails/allowed-commands.md` (`rm`, `sudo`, `curl`, `wget`, `ssh`, `scp`, `chmod`, `chown`, `cron`, runtime `pip install`) appears there. Its only outbound call is to the configured model endpoint. The maintenance scripts in `tools/clause_sources/` are not part of this agent at runtime. A maintainer or a coding agent runs them to prepare a clause-list update (see *Clause references*), and the `Clause sources e2e` workflow runs them weekly and on relevant PRs.
+
+**Known limitation:** those scripts fetch official clause lists directly over HTTPS (`urllib`), not through an approved API connector. They do not yet meet the rule in `allowed-commands.md` that scripts make no outbound connections except through one. Tracked in #49.
 
 ## Audit criteria
 
@@ -134,7 +164,12 @@ See [AUDIT-CRITERIA.md](AUDIT-CRITERIA.md) for control objectives, acceptance cr
 
 ## Related plan
 
-[Compliance Report Generator — Rohan Sobha](https://github.com/Iodine98/SAAF-Project/blob/main/plans/hackathon-2/rohan-sobha-compliance-report-generator.md)
+[Compliance Report Generator — Rohan Sobha](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/rohan-sobha-compliance-report-generator.md) (in SAAF-Project; previously linked from a fork: [Iodine98/SAAF-Project](https://github.com/Iodine98/SAAF-Project/blob/main/plans/hackathon-2/rohan-sobha-compliance-report-generator.md))
+
+## Maintainer and licence
+
+- **Maintainer:** Rohan Sobha (see `AUDIT-CRITERIA.md`). Contact through: rohan@vital-dev.com
+- **Licence:** MIT, see `LICENSE`. The copyright line (`SAAF-Project contributors`) is the SAAF default; the maintainer confirms it.
 
 ## Part of SAAF Project
 
@@ -143,8 +178,70 @@ See [AUDIT-CRITERIA.md](AUDIT-CRITERIA.md) for control objectives, acceptance cr
 ## Tests
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests
 ```
 
-CI (`.github/workflows/tests.yml`) runs the same suite on every pull request and push to `main`, and posts a short test report as a PR comment and job summary. The suite makes no API calls.
+CI (`.github/workflows/tests.yml`) runs the same suite on every pull request and push to `main`, with read-only repository permissions. Results appear in the job log and the `test-results` artifact; no write token or PR comment is needed. Model responses are mocked; HTTP tests use only a local loopback server. External clause-source e2e tests remain separate and opt-in locally.
+
+The `Offline adapter contract` workflow replaces an invalid `sentinel.yml` that contained Python source. Run its real parse/render/mapping paths locally with:
+
+```bash
+.venv/bin/python -m unittest tests.test_sentinel_adapter -v
+```
+
+These tests use synthetic model responses, the real validation/grounding and Rich renderer, and all 2,400 built-in mapping profiles. They ensure the existing regulatory matrix's selected keys survive the framework limit. The eight topic-prioritised matches are retained **plus** any otherwise omitted matrix keys; profiles may now exceed eight frameworks. Prompt size can grow, so live cost/output-quality evaluation is still needed. The matrix's legal applicability and extraterritorial rules are unchanged and not independently validated by these tests.
+
+The full Sentinel kit is absent and **not assessed**. The adapter test does not certify model safety, terminal markup safety (existing PR #54), or semantic report completeness. `sentinel.toml` is retained for future integration; it is not an active scan configuration in this workflow.
+
+## Dependencies
+
+`requirements.txt` and `requirements-dev.txt` are generated lockfiles: every package, including the transitive ones, is pinned with `==` and its SHA-256 hashes. `pip` then refuses any file that does not match, so a tampered or swapped package fails the install. Do not edit them by hand. Edit the direct dependencies in `requirements.in` / `requirements-dev.in` and regenerate (the lockfiles cover Python 3.12 and later on all platforms). Each lockfile opens with a comment for reviewers that explains why a package has several hashes and what the hashes do and do not prove; the script writes it, so it survives regeneration:
+
+```bash
+pip install uv   # in a throwaway venv; not needed to run the agent
+scripts/compile-requirements.sh
+```
+
+Review the diff of the regenerated files in the pull request. Dependabot proposes updates to the `.in` files; regenerate the lockfiles in the same pull request.
+
+
+## Complete-response follow-up (29 November 2026)
+
+The agent accepts a final provider response only after its normal termination
+(`end_turn` for Anthropic; `stop` for the OpenAI-compatible adapter). All final
+text blocks participate in the answer; tool requests, refusals, malformed content
+and truncated responses fail without another model attempt. Anthropic thinking
+and redacted-thinking metadata remain supported. The compatible adapter retains
+its documented leading `<think>` envelope without stripping tags inside JSON data.
+
+The report must be one complete JSON object, optionally enclosed by one complete
+Markdown fence. Surrounding prose, duplicate fields, non-finite numbers and
+non-object roots are rejected; no inner object is salvaged. Every requested mapped
+framework must have exactly one assessment after alias resolution. Missing,
+duplicate, ambiguous or unmapped assessments fail before returning a report or
+writing its optional audit record. Each assessment also requires a nonblank
+applicability rationale and at least one control with nonblank identifier,
+description, requirement source and testing approach. A legitimate empty
+`key_gaps` list remains allowed; the check does not impose a control-count quota.
+This checks the requested list and rejects contentless controls, not whether
+the underlying legal mapping or assessment content is correct. Mandatory regulation
+names remain grounded; this repair does not add new jurisdiction or applicability rules.
+
+Original PR #82's historical evaluation evidence was adopted through #85 before
+this follow-up. Those four author-reported runs are historical evidence for their
+stated version/provider; no new provider evaluation was performed here. All earlier
+test cases remain, with complete synthetic fixtures and corrections to earlier
+expectations that accepted prose salvage, duplicate aliases or empty answers.
+`tests/test_response_completeness.py` adds independent two-framework contract tests,
+actual SDK object checks, fake provider envelopes and preservation of prior audit
+evidence on rejected input. Success fixtures contain explicitly synthetic review
+controls and source labels; they do not prove real control quality or citation
+accuracy. Live source tests remain separate.
+
+Model-supplied IDs/timestamps, valid-run audit-file collisions, legal applicability,
+Rich markup (original draft #54), semantic accuracy and production authorization
+remain separate issues in #74 and the existing contributor PRs. The opt-in
+`e2e-clauses.yml` workflow still uses floating Action tags; pinning those remains
+a separate follow-up. The changed PR workflows do not establish that every
+repository workflow is pinned.
