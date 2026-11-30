@@ -92,6 +92,8 @@ class FindingHandoffTests(unittest.TestCase):
             lambda r: r.pop("generated_at"),
             lambda r: r.update(generated_at="not a timestamp"),
             lambda r: r.update(generated_at="2026-11-30T08:00:00"),
+            lambda r: r.update(generated_at="2026-11-30T08:00:00+00:99"),
+            lambda r: r.update(generated_at="2026-02-30T08:00:00Z"),
             lambda r: r.pop("disclaimer"),
             lambda r: r.update(disclaimer="Untrusted substituted text."),
             lambda r: r["framework_assessments"].pop(),

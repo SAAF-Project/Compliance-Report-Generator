@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from datetime import datetime
@@ -17,6 +18,11 @@ from saaf.core.llm.base import strict_json_loads
 from saaf.core.mapper import FrameworkMapper
 from saaf.core.models import DISCLAIMER, ComplianceReport
 from saaf.output.findings import report_to_findings_with_sources
+
+REPORT_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)",
+    re.ASCII,
+)
 
 
 def prepare_handoff(report_path: Path, output_path: Path) -> int:
@@ -31,10 +37,11 @@ def prepare_handoff(report_path: Path, output_path: Path) -> int:
     if data["disclaimer"] != DISCLAIMER:
         raise ValueError("The saved report disclaimer differs from the expected text.")
     timestamp = data["generated_at"]
+    if not REPORT_TIMESTAMP.fullmatch(timestamp):
+        raise ValueError("The saved report timestamp must be an ISO timestamp with an offset.")
     if timestamp.endswith("Z"):
         timestamp = timestamp[:-1] + "+00:00"
-    if datetime.fromisoformat(timestamp).utcoffset() is None:
-        raise ValueError("The saved report timestamp needs an explicit offset.")
+    datetime.fromisoformat(timestamp)  # calendar and clock ranges
     report = ComplianceReport.model_validate(data, strict=True)
     ComplianceAgent._check_grounding(report, FrameworkMapper(report.audit_input).map())
     summary = report.gap_risk_summary
