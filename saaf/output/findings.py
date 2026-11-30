@@ -26,7 +26,7 @@ Mapping decisions (all values are derived from fields of the report only):
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List
 
 TITLE_MAX_LENGTH = 100
 _MAX_FINDINGS = 9999
@@ -60,13 +60,24 @@ def report_to_findings(report: Any) -> List[Dict[str, Any]]:
     ``report`` is a ``saaf.core.models.ComplianceReport`` (any object exposing
     the same attributes works). The function is pure: no I/O, no mutation.
     """
+    return [finding for finding, _ in report_to_findings_with_sources(report)]
+
+
+def report_to_findings_with_sources(report: Any) -> list[tuple[dict, list[str]]]:
+    """Return the existing findings with JSON pointers to their report occurrences."""
     summary = report.gap_risk_summary
     actions = list(summary.recommended_priority_actions)
-    findings: List[Dict[str, Any]] = []
-    seen: Set[str] = set()
+    findings: list[tuple[dict, list[str]]] = []
+    sources_by_gap: dict[str, list[str]] = {}
 
-    def add(gap: str, rating: str, observation: str, recommendation: str,
+    def add(gap: str, pointer: str, rating: str, observation: str, recommendation: str,
             control_objective: str = "") -> None:
+        key = " ".join(gap.split()).lower()
+        if not key:
+            return
+        if key in sources_by_gap:
+            sources_by_gap[key].append(pointer)
+            return
         if len(findings) >= _MAX_FINDINGS:
             raise ValueError("Too many findings for the F-NN[NN] id pattern")
         finding: Dict[str, Any] = {
@@ -80,16 +91,15 @@ def report_to_findings(report: Any) -> List[Dict[str, Any]]:
         }
         if control_objective:
             finding["control_objective"] = control_objective
-        findings.append(finding)
+        sources = [pointer]
+        sources_by_gap[key] = sources
+        findings.append((finding, sources))
 
-    for gap in summary.critical_gaps:
-        key = " ".join(gap.split()).lower()
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        add(gap, "Critical", gap, _actions_text(actions))
+    for row, gap in enumerate(summary.critical_gaps):
+        add(gap, f"/gap_risk_summary/critical_gaps/{row}",
+            "Critical", gap, _actions_text(actions))
 
-    for fw in report.framework_assessments:
+    for index, fw in enumerate(report.framework_assessments):
         controls = [
             "{} ({})".format(c.control_id, c.requirement_source)
             for c in fw.control_objectives
@@ -99,12 +109,8 @@ def report_to_findings(report: Any) -> List[Dict[str, Any]]:
                 fw.framework_name, "; ".join(controls))
         else:
             recommendation = _actions_text(actions)
-        for gap in fw.key_gaps:
-            key = " ".join(gap.split()).lower()
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            add(gap, fw.risk_rating,
+        for row, gap in enumerate(fw.key_gaps):
+            add(gap, f"/framework_assessments/{index}/key_gaps/{row}", fw.risk_rating,
                 "{} (framework: {})".format(gap, fw.framework_name),
                 recommendation, fw.framework_name)
 

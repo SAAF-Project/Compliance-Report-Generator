@@ -36,6 +36,29 @@ python cli.py ... --output json
 python cli.py ... --output findings
 ```
 
+### Prepare a saved report for the finding verifier
+
+This handoff was prepared with AI assistance for the SAAF symposium on
+8 December 2026. It converts a saved `--output json` report locally.
+
+```bash
+python -m saaf.output.finding_handoff report.json --output finding-handoff.zip
+```
+
+Use a new output path. The exporter checks the saved report structure and
+framework coverage against this checkout's mapping. Use the matching generator
+revision for an older report if its framework mapping has changed.
+
+The private ZIP contains one `findings/F-xx.json` file per exported finding and
+`provenance.json`. Keep the manifest with the findings. It records the report ID,
+SHA-256, exact source pointers, original disclaimer and pending human review.
+Multiple pointers can explain one deduplicated finding. A report pointer is a
+path in the saved report. Independent evidence references remain unspecified.
+
+Run the verifier separately on each extracted finding, following its data
+handling and provider guidance. Preparation keeps verification marked as
+`not_assessed`, including when the report yields zero findings.
+
 ### Choosing a model or endpoint
 
 The agent is not tied to one model. Two providers are built in:
