@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
@@ -29,8 +30,18 @@ def prepare_handoff(report_path: Path, output_path: Path) -> int:
             raise ValueError(f"The saved report is missing {field}.")
     if data["disclaimer"] != DISCLAIMER:
         raise ValueError("The saved report disclaimer differs from the expected text.")
+    timestamp = data["generated_at"]
+    if timestamp.endswith("Z"):
+        timestamp = timestamp[:-1] + "+00:00"
+    if datetime.fromisoformat(timestamp).utcoffset() is None:
+        raise ValueError("The saved report timestamp needs an explicit offset.")
     report = ComplianceReport.model_validate(data, strict=True)
     ComplianceAgent._check_grounding(report, FrameworkMapper(report.audit_input).map())
+    summary = report.gap_risk_summary
+    for values in (summary.critical_gaps, summary.recommended_priority_actions,
+                   *(assessment.key_gaps for assessment in report.framework_assessments)):
+        if any(not value.strip() for value in values):
+            raise ValueError("The saved report contains a blank gap or priority action.")
     findings = report_to_findings_with_sources(report)
     provenance = {
         "version": 1,

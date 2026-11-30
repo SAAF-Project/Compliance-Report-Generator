@@ -51,7 +51,7 @@ revision for an older report if its framework mapping has changed.
 
 The private ZIP contains one `findings/F-xx.json` file per exported finding and
 `provenance.json`. Keep the manifest with the findings. It records the report ID,
-SHA-256, exact source pointers, original disclaimer and pending human review.
+SHA-256, pointers to each gap occurrence, original disclaimer and pending human review.
 Multiple pointers can explain one deduplicated finding. A report pointer is a
 path in the saved report. Independent evidence references remain unspecified.
 

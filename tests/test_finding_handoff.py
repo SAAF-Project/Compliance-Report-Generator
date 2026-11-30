@@ -35,6 +35,7 @@ class FindingHandoffTests(unittest.TestCase):
             return main([str(self.source), "--output", str(self.output)])
 
     def test_handoff_uses_existing_findings_and_preserves_all_source_pointers(self):
+        self.report["generated_at"] = "2026-11-30T08:00:00Z"
         self.write_report()
         original = self.source.read_bytes()
         with patch("saaf.core.agent.create_client", side_effect=AssertionError("No provider allowed")):
@@ -54,6 +55,7 @@ class FindingHandoffTests(unittest.TestCase):
         self.assertEqual(manifest["verification_status"], "not_assessed")
         self.assertEqual(manifest["disclaimer"], DISCLAIMER)
         self.assertEqual(manifest["source_report_id"], self.report["report_id"])
+        self.assertEqual(manifest["source_generated_at"], self.report["generated_at"])
         self.assertEqual(manifest["source_report_sha256"], hashlib.sha256(original).hexdigest())
         self.assertEqual(self.source.read_bytes(), original)
         for finding in manifest["findings"]:
@@ -88,10 +90,15 @@ class FindingHandoffTests(unittest.TestCase):
         cases = [
             lambda r: r.pop("report_id"),
             lambda r: r.pop("generated_at"),
+            lambda r: r.update(generated_at="not a timestamp"),
+            lambda r: r.update(generated_at="2026-11-30T08:00:00"),
             lambda r: r.pop("disclaimer"),
             lambda r: r.update(disclaimer="Untrusted substituted text."),
             lambda r: r["framework_assessments"].pop(),
             lambda r: r["framework_assessments"][0].update(key_gaps=["Synthetic", None]),
+            lambda r: r["framework_assessments"][0].update(key_gaps=[" "]),
+            lambda r: r["gap_risk_summary"].update(critical_gaps=["Synthetic", " "]),
+            lambda r: r["gap_risk_summary"].update(recommended_priority_actions=[" "]),
         ]
         for operation in cases:
             self.report = deepcopy(original)
