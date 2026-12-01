@@ -168,6 +168,16 @@ DISCLAIMER = (
 )
 
 
+AGENT_OWNED_REPORT_FIELDS = (
+    "report_id",
+    "generated_at",
+    "audit_input",
+    "disclaimer",
+    "warnings",
+    "reference_checks",
+)
+
+
 class ComplianceReport(BaseModel):
     report_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     generated_at: str = Field(

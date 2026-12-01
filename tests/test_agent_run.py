@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
+from uuid import UUID
 
 # Ensure project root is on the path
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -20,7 +22,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from config import Config
 from saaf.core.agent import ComplianceAgent, ComplianceReportError
 from saaf.core.llm import LLMError, LLMResponse
-from saaf.core.models import AuditInput, ComplianceReport
+from saaf.core.models import DISCLAIMER, AuditInput, ComplianceReport
 from tests import endpoints as E
 from tests.report_fixtures import complete_framework_fixture
 from tests.test_llm import _completion, _Server
@@ -149,6 +151,26 @@ class TestAuditInputAgentOwned(_AgentTestCase):
             report, _ = self.agent.run(_make_input())
         self.assertEqual(report.audit_input, _make_input())
         self.assertFalse(any("audit_input" in m for m in cm.output))
+
+
+class TestReportMetadataAgentOwned(_AgentTestCase):
+    def test_application_generates_metadata_before_validating_model_content(self):
+        self._respond_with(json.dumps({
+            **_report_dict(),
+            "report_id": "example-label",
+            "generated_at": "1980-01-01T00:00:00Z",
+            "disclaimer": {"unexpected": True},
+            "warnings": 42,
+        }))
+        started_at = datetime.now(timezone.utc)
+        first, _ = self.agent.run(_make_input())
+        second, _ = self.agent.run(_make_input())
+
+        self.assertEqual(UUID(first.report_id).version, 4)
+        self.assertNotEqual(first.report_id, second.report_id)
+        self.assertGreaterEqual(datetime.fromisoformat(first.generated_at), started_at)
+        self.assertEqual(first.disclaimer, DISCLAIMER)
+        self.assertIsInstance(first.warnings, list)
 
 
 # ---------------------------------------------------------------------------

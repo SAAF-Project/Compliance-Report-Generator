@@ -17,7 +17,7 @@ from saaf.core.audit_trail import AuditTrail, sanitize_endpoint, utc_now
 from saaf.core.llm import LLMError, create_client
 from saaf.core.llm.base import strict_json_loads
 from saaf.core.mapper import FrameworkMapper, FrameworkMatch, MappingResult
-from saaf.core.models import DISCLAIMER, AuditInput, ComplianceReport, ReferenceCheck
+from saaf.core.models import AGENT_OWNED_REPORT_FIELDS, AuditInput, ComplianceReport, ReferenceCheck
 from saaf.core.reference_check import UNVERIFIED_NOTE, check_references
 from saaf.knowledge.frameworks import KB_VERSION
 from saaf.knowledge.regulations import jurisdiction_warning
@@ -235,14 +235,14 @@ class ComplianceAgent:
         supplied_input = data.get("audit_input")
         if supplied_input is not None and supplied_input != trusted_input:
             log.warning("Model supplied a different audit_input — ignoring and using the input")
-        data["audit_input"] = trusted_input
-
         if "disclaimer" in data:
             log.warning("Model supplied a disclaimer — ignoring and using the standard text")
-
-        # Agent-generated only; a model-supplied value must not reach validation
-        if data.pop("reference_checks", None) is not None:
+        if data.get("reference_checks") is not None:
             log.warning("Model supplied reference_checks — ignoring; the agent computes them")
+
+        for field in AGENT_OWNED_REPORT_FIELDS:
+            data.pop(field, None)
+        data["audit_input"] = trusted_input
 
         try:
             report = ComplianceReport(**data)
@@ -253,8 +253,6 @@ class ComplianceAgent:
                 raw_response=raw_json,
             ) from e
 
-        # Not model-controlled: always force the standard disclaimer.
-        report.disclaimer = DISCLAIMER
         return report
 
     @staticmethod

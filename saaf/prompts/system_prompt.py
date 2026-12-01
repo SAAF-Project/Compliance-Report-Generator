@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 
 from saaf.core.mapper import MappingResult
-from saaf.core.models import AuditInput, ComplianceReport
+from saaf.core.models import AGENT_OWNED_REPORT_FIELDS, AuditInput, ComplianceReport
 
 # ---------------------------------------------------------------------------
 # Section A — Role (static)
@@ -87,13 +87,11 @@ def _build_framework_section(mapping: MappingResult) -> str:
 
 def _build_schema_section() -> str:
     schema = ComplianceReport.model_json_schema()
-    # `warnings` is set by the agent after validation, not by the model
-    schema["properties"].pop("warnings", None)
-    # `reference_checks` is likewise agent-generated (clause-list comparison)
-    schema["properties"].pop("reference_checks", None)
-    schema.get("$defs", {}).pop("ReferenceCheck", None)
-    # The disclaimer is fixed by the agent, so the model is not shown the field.
-    schema["properties"].pop("disclaimer", None)
+    for field in AGENT_OWNED_REPORT_FIELDS:
+        schema["properties"].pop(field, None)
+    schema["required"] = [field for field in schema["required"] if field not in AGENT_OWNED_REPORT_FIELDS]
+    for definition in ("AuditInput", "ReferenceCheck"):
+        schema.get("$defs", {}).pop(definition, None)
     schema_str = json.dumps(schema, indent=2)
     return (
         "=" * 60 + "\n"

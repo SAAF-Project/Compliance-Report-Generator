@@ -124,6 +124,8 @@ With audit topic `AI Governance`, the mapping also adds the catalogue of **ISO/I
 
 ## Data flow
 
+The application assigns the report ID and timestamp, binds the submitted audit input, and computes warnings and reference checks. The model supplies assessment content. This AI-assisted update for the SAAF symposium on 8 December 2026 follows up on Rohan Sobha's [input-boundary work in #63](https://github.com/SAAF-Project/Compliance-Report-Generator/pull/63).
+
 Only the five engagement fields (company name, industry, country, listed status, audit topic) are sent to the configured model endpoint (Anthropic's API by default), together with a system prompt built from the mapped frameworks. The company name and country are sent as a single JSON block that the system prompt marks as untrusted data, which lowers the chance of prompt injection but does not rule it out. `--dry-run` sends nothing.
 
 - `company_name` is sent **verbatim**. A real (non-dry-run) call prints a warning on stderr; it does not prompt or block. Suppress it with `--yes` (alias `--no-warn`) in non-interactive use.
