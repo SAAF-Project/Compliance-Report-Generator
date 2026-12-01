@@ -117,7 +117,10 @@ class TestAnthropicStream(unittest.TestCase):
                 err = io.StringIO()
                 with (
                     self._transport(_stream([text], terminal=terminal)),
-                    patch.dict(os.environ, {"ANTHROPIC_API_KEY": "synthetic-key"}, clear=True),
+                    patch.dict(os.environ, {
+                        "SAAF_BASE_URL": _BASE_URL,
+                        "SAAF_ENDPOINT_API_KEY": "synthetic-key",
+                    }, clear=True),
                     patch.object(sys, "argv", args),
                     patch.object(cli, "console", Console(file=io.StringIO())),
                     patch.object(cli, "err_console", Console(file=err, width=120)),

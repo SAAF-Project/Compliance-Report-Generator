@@ -202,6 +202,11 @@ class TestConfigBaseUrl(unittest.TestCase):
         with _env(ANTHROPIC_API_KEY="k", SAAF_BASE_URL=E.ENV_BASE, SAAF_ENDPOINT_API_KEY="endpoint-key"):
             self.assertEqual(Config(base_url=None).base_url, E.ENV_BASE)
 
+    def test_slash_only_environment_value_is_rejected(self):
+        with _env(SAAF_BASE_URL=" /// ", ANTHROPIC_API_KEY="synthetic-key"):
+            with self.assertRaisesRegex(EnvironmentError, "Invalid base URL"):
+                Config()
+
     def test_explicit_empty_overrides_env(self):
         with _env(ANTHROPIC_API_KEY="k", SAAF_BASE_URL=E.ENV_BASE, SAAF_ENDPOINT_API_KEY="endpoint-key"):
             self.assertEqual(Config(base_url="").base_url, "")

@@ -23,11 +23,11 @@ class AnthropicClient:
 
         self._anthropic = anthropic
         self.model = model
-        kwargs = {"api_key": api_key, "timeout": timeout}
-        if base_url:
-            kwargs["base_url"] = base_url
-        self.client = anthropic.Anthropic(**kwargs)
-        # The SDK also honours ANTHROPIC_BASE_URL, so record what it will really call
+        # The SDK reads ANTHROPIC_BASE_URL when the base URL is omitted.
+        # Keep the destination used to resolve credentials explicit.
+        self.client = anthropic.Anthropic(
+            api_key=api_key, timeout=timeout, base_url=base_url or "https://api.anthropic.com",
+        )
         self.endpoint = str(self.client.base_url)
 
     def complete(self, system: str, user: str, max_tokens: int) -> LLMResponse:

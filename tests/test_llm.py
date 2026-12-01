@@ -232,10 +232,11 @@ class TestAnthropicClient(unittest.TestCase):
             client = AnthropicClient("k", "claude-x", 42)
         self.assertEqual(client.endpoint, E.ANTHROPIC_DEFAULT_ENDPOINT)
 
-    def test_base_url_omitted_when_not_set(self):
-        with patch("anthropic.Anthropic") as sdk:
-            AnthropicClient("k", "claude-x", 42)
-        self.assertNotIn("base_url", sdk.call_args.kwargs)
+    def test_default_url_overrides_sdk_environment(self):
+        with patch.dict("os.environ", {"ANTHROPIC_BASE_URL": E.ANTHROPIC_PROXY_BASE}, clear=True), \
+             patch("anthropic.Anthropic") as sdk:
+            AnthropicClient("synthetic-key", "claude-x", 42)
+        self.assertEqual(sdk.call_args.kwargs["base_url"], E.ANTHROPIC_DEFAULT_ENDPOINT.rstrip("/"))
 
     def test_sdk_errors_map_to_llm_errors(self):
         import anthropic

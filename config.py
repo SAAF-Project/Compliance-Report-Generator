@@ -124,7 +124,7 @@ class Config:
 
         # Not _first_nonblank: an explicit "" must win over SAAF_BASE_URL
         explicit_url = self.base_url is not None
-        configured_url = os.environ.get("SAAF_BASE_URL", "").strip().rstrip("/")
+        configured_url = os.environ.get("SAAF_BASE_URL", "").strip()
         base_url = self.base_url if explicit_url else configured_url
         if not isinstance(base_url, str):
             raise EnvironmentError(f"base_url must be a string, got {type(base_url).__name__}.")
@@ -140,7 +140,9 @@ class Config:
         self.allow_no_api_key = self.allow_no_api_key or _env_flag(_ALLOW_NO_API_KEY_ENV)
 
         if self.base_url:
-            endpoint_key = os.environ.get(_ENDPOINT_KEY_ENV) if self.base_url == configured_url else None
+            endpoint_key = None
+            if self.base_url == configured_url.rstrip("/"):
+                endpoint_key = os.environ.get(_ENDPOINT_KEY_ENV)
             self.api_key = _first_nonblank(self.api_key if explicit_url else None, endpoint_key)
         else:
             self.api_key = _first_nonblank(
