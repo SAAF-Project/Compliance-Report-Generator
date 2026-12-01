@@ -141,5 +141,25 @@ class TestUsLaw(SourceChecks, unittest.TestCase):
     script = "us_law.py"
 
 
+def load_tests(_loader, tests, _pattern):
+    if os.environ.get("SAAF_E2E") != "1":
+        return tests
+    # unittest supplies one suite per discovered class, before subset skips.
+    discovered = []
+    for class_suite in tests:
+        case = next(iter(class_suite), None)
+        if isinstance(case, SourceChecks):
+            discovered.append(case.script)
+    discovered.sort()
+    expected = sorted(SCRIPTS)
+    if discovered != expected:
+        raise ValueError(
+            "Expected one test class per configured extractor.\n"
+            f"Configured scripts {expected}.\n"
+            f"Discovered scripts {discovered}."
+        )
+    return tests
+
+
 if __name__ == "__main__":
     unittest.main()

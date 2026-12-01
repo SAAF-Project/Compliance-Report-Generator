@@ -79,3 +79,23 @@ class TestClauseSourceHarness(unittest.TestCase):
         self.assertIn("test_all_expected_frameworks_were_extracted", str(mismatched.failures[0][0]))
         self.assertIn("'GLBA'", mismatched.failures[0][1])
         self.assertIn("'GDPR'", mismatched.failures[0][1])
+
+    def test_missing_or_duplicate_source_class_fails_discovery(self):
+        broken_discovery = {
+            "TestEuOfficialJournal": None,
+            "TestDuplicateEuOfficialJournal": e2e.TestEuOfficialJournal,
+        }
+        for subset in ("", "us_law.py"):
+            for name, value in broken_discovery.items():
+                with (
+                    self.subTest(subset=subset, class_name=name),
+                    patch.dict(os.environ, {"SAAF_E2E": "1", "SAAF_E2E_SCRIPTS": subset}),
+                    patch.object(e2e, name, value, create=True),
+                    patch.object(e2e.subprocess, "run") as run,
+                ):
+                    suite = unittest.TestLoader().loadTestsFromModule(e2e)
+                    result = suite.run(unittest.TestResult())
+                    run.assert_not_called()
+                    self.assertFalse(result.wasSuccessful())
+                    self.assertEqual(len(result.errors), 1)
+                    self.assertIn("Expected one test class per configured extractor", result.errors[0][1])
