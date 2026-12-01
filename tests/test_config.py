@@ -18,9 +18,8 @@ from unittest.mock import MagicMock, patch
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-import saaf
-from config import Config
 import config as config_module
+import saaf
 from config import _PROVIDER_KEY_ENV, Config
 from saaf.core.llm import PROVIDERS, OpenAICompatibleClient, create_client
 from tests import endpoints as E
