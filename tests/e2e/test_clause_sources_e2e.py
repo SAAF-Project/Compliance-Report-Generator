@@ -3,7 +3,9 @@
 The unit tests run on the committed snapshot and never touch the network.
 These tests re-run every extraction script in ``tools/clause_sources/`` against
 the live official source, writing to a temporary directory (the committed files
-are never modified), and then check two things:
+are never modified). Each extractor has its own output directory and test
+fixture, so its failure is reported while the other sources are still tested.
+For each successful extraction, the suite checks two things:
 
 1. **Functional**: the clause checks (``check_references``) give the expected
    outcome for known-good and known-bad references when run on the *freshly
@@ -31,12 +33,10 @@ from types import SimpleNamespace as NS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
-sys.path.insert(0, str(PROJECT_ROOT / "tests"))
-
-from test_clauses import FULL_NAMES, REAL_EXPECTATIONS  # noqa: E402
 
 from saaf.core.reference_check import check_references  # noqa: E402
 from saaf.knowledge.clauses import CLAUSE_DATA_DIR, load_clause_lists  # noqa: E402
+from tests.test_clauses import FULL_NAMES, REAL_EXPECTATIONS  # noqa: E402
 
 # script -> framework keys it writes
 SCRIPTS = {
@@ -45,76 +45,100 @@ SCRIPTS = {
     "us_law.py": ["HIPAA", "GLBA"],
     "nist.py": ["NIST_CSF", "NIST_800_53"],
 }
-# optional: SAAF_E2E_SCRIPTS=nist.py,eu_oj.py limits the run (local use)
-_ONLY = {s for s in os.environ.get("SAAF_E2E_SCRIPTS", "").split(",") if s}
 
-_TMP = None
-FRESH: dict = {}
+
+def _selected_scripts():
+    # Optional: SAAF_E2E_SCRIPTS=nist.py,eu_oj.py limits the run (local use).
+    return {s for s in os.environ.get("SAAF_E2E_SCRIPTS", "").split(",") if s}
 
 
 def setUpModule():
-    global _TMP
     if os.environ.get("SAAF_E2E") != "1":
         raise unittest.SkipTest("set SAAF_E2E=1 to run the live-source e2e tests")
-    _TMP = tempfile.TemporaryDirectory(prefix="saaf-e2e-")
-    out, cache = Path(_TMP.name, "out"), Path(_TMP.name, "cache")
-    cache.mkdir()
-    env = {**os.environ, "SAAF_CLAUSE_OUT_DIR": str(out)}
-    for script in SCRIPTS:
-        if _ONLY and script not in _ONLY:
-            continue
-        cmd = [sys.executable, "-I", str(PROJECT_ROOT / "tools" / "clause_sources" / script)]
-        if script in ("eu_oj.py", "us_law.py"):
-            cmd += ["--cache", str(cache / script)]
-        done = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env, capture_output=True, text=True)
-        if done.returncode != 0:
-            raise RuntimeError(f"{script} failed ({done.returncode}):\n{done.stderr[-3000:]}")
-    FRESH.update(load_clause_lists(out))
+    unknown = _selected_scripts() - SCRIPTS.keys()
+    if unknown:
+        raise ValueError(f"Unknown SAAF_E2E_SCRIPTS entries: {', '.join(sorted(unknown))}")
 
 
-def tearDownModule():
-    if _TMP is not None:
-        _TMP.cleanup()
+class SourceChecks:
+    """Shared tests, with one unittest class fixture per source extractor."""
 
+    @classmethod
+    def setUpClass(cls):
+        only = _selected_scripts()
+        if only and cls.script not in only:
+            raise unittest.SkipTest(f"{cls.script} is outside SAAF_E2E_SCRIPTS")
+        with tempfile.TemporaryDirectory(prefix=f"saaf-e2e-{cls.script}-") as tmp:
+            out = Path(tmp, "out")
+            env = {**os.environ, "SAAF_CLAUSE_OUT_DIR": str(out)}
+            cmd = [sys.executable, "-I", str(PROJECT_ROOT / "tools" / "clause_sources" / cls.script)]
+            if cls.script in ("eu_oj.py", "us_law.py"):
+                cmd += ["--cache", str(Path(tmp, "cache"))]
+            done = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env, capture_output=True, text=True)
+            if done.returncode != 0:
+                raise RuntimeError(
+                    f"{cls.script} failed ({done.returncode}):\n{done.stderr[-3000:]}"
+                )
+            extracted = load_clause_lists(out)
 
-class TestFreshSources(unittest.TestCase):
+        cls.expected_frameworks = set(SCRIPTS[cls.script])
+        cls.extracted_frameworks = set(extracted)
+        cls.fresh = {key: clauses for key, clauses in extracted.items()
+                     if key in cls.expected_frameworks}
+
     def test_all_expected_frameworks_were_extracted(self):
-        want = {k for s, ks in SCRIPTS.items() if not _ONLY or s in _ONLY for k in ks}
-        self.assertEqual(want - set(FRESH), set())
+        self.assertSetEqual(self.extracted_frameworks, self.expected_frameworks)
 
     def test_checks_on_freshly_extracted_lists(self):
+        mapping = NS(framework_matches=[
+            NS(key=k, full_name=FULL_NAMES.get(k, k)) for k in self.fresh])
         for key, ref, expected in REAL_EXPECTATIONS:
-            if key not in FRESH:
+            if key not in self.fresh:
                 continue
             with self.subTest(ref=ref):
-                mapping = NS(framework_matches=[
-                    NS(key=k, full_name=FULL_NAMES.get(k, k)) for k in FRESH])
                 report = NS(
                     framework_assessments=[NS(framework_name="x", control_objectives=[
                         NS(control_id="C-1", requirement_source=ref)])],
                     mandatory_regulations=[],
                 )
-                result = check_references(report, mapping, FRESH)[0]
+                result = check_references(report, mapping, self.fresh)[0]
                 self.assertEqual(result.check, expected,
                                  f"{ref!r}: the latest official source gives {result.check}")
                 self.assertEqual(result.status, "unverified")
 
-
-class TestCommittedListsAreCurrent(unittest.TestCase):
     def test_identifiers_match_latest_sources(self):
         committed = load_clause_lists(CLAUSE_DATA_DIR)
-        for key, fresh in FRESH.items():
-            old = {i.code: i for i in committed[key].instruments}
-            for inst in fresh.instruments:
-                with self.subTest(framework=key, instrument=inst.code):
-                    self.assertIn(inst.code, old)
-                    added = sorted(inst.identifiers - old[inst.code].identifiers)
-                    removed = sorted(old[inst.code].identifiers - inst.identifiers)
-                    self.assertFalse(
-                        added or removed,
-                        f"{inst.code} drifted from {inst.source}: "
-                        f"{len(added)} new (e.g. {added[:5]}), {len(removed)} gone (e.g. {removed[:5]}). "
-                        "Regenerate with tools/clause_sources/ and cite the new source versions.")
+        for key, fresh in self.fresh.items():
+            with self.subTest(framework=key):
+                self.assertIn(key, committed)
+                old = {i.code: i.identifiers for i in committed[key].instruments}
+                self.assertSetEqual({i.code for i in fresh.instruments}, set(old))
+                for inst in fresh.instruments:
+                    with self.subTest(instrument=inst.code):
+                        added = sorted(inst.identifiers - old[inst.code])
+                        removed = sorted(old[inst.code] - inst.identifiers)
+                        self.assertFalse(
+                            added or removed,
+                            f"{inst.code} drifted from {inst.source}: "
+                            f"{len(added)} new (e.g. {added[:5]}), "
+                            f"{len(removed)} gone (e.g. {removed[:5]}). "
+                            "Regenerate with tools/clause_sources/ and cite the new source versions.")
+
+
+class TestEuOfficialJournal(SourceChecks, unittest.TestCase):
+    script = "eu_oj.py"
+
+
+class TestNist(SourceChecks, unittest.TestCase):
+    script = "nist.py"
+
+
+class TestUkAndCaliforniaLaw(SourceChecks, unittest.TestCase):
+    script = "uk_ca_law.py"
+
+
+class TestUsLaw(SourceChecks, unittest.TestCase):
+    script = "us_law.py"
 
 
 if __name__ == "__main__":
