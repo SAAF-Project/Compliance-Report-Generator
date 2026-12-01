@@ -10,7 +10,8 @@ Sources (all official, parsed deterministically; nothing is typed in by hand):
 
 * eCFR versioner API (https://www.ecfr.gov/api/versioner/v1/...): the ``full``
   XML of 45 CFR 160, 45 CFR 164, 16 CFR 314 and 12 CFR 1016, cross-checked
-  against the ``structure`` JSON of the same title (section list, reserved flag).
+  against the ``structure`` JSON of the same title (section list, reserved flag
+  and pending amendment placeholders).
 * GPO govinfo publication of the United States Code, 15 U.S.C. chapter 94
   (the OLRC Code site uscode.house.gov was returning "Under Maintenance" when
   this was written; govinfo publishes the same Office of the Law Revision
@@ -36,6 +37,7 @@ import sys
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -44,6 +46,10 @@ from common import USER_AGENT, fetch, write_clause_file  # noqa: E402
 RETRIEVED_ON = "2026-10-06"
 METHOD = "tools/clause_sources/us_law.py"
 ECFR = "https://www.ecfr.gov/api/versioner/v1"
+PENDING_SECTION_DESCRIPTION = "xxx"
+FEDERAL_REGISTER_MONTHS = (
+    "Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec.",
+)
 
 # --------------------------------------------------------------------------- paragraph markers
 
@@ -313,16 +319,25 @@ def title_dates(title: int, cache: Path | None) -> dict:
 
 
 def structure_sections(title: int, issue_date: str, part: str, cache: Path | None):
-    """Section identifiers of ``part`` from the structure endpoint -> {id: reserved}."""
+    """Return each section's status (live, reserved or pending) and the source URL."""
     url = f"{ECFR}/structure/{issue_date}/title-{title}.json"
     root = json.loads(ecfr_get(url, cache))
-    out: dict[str, bool] = {}
+    out: dict[str, str] = {}
 
     def walk(n, in_part):
         if n.get("type") == "part":
             in_part = n.get("identifier") == part
         if in_part and n.get("type") == "section":
-            out[n["identifier"]] = bool(n.get("reserved"))
+            identifier = n["identifier"]
+            assert identifier not in out, f"duplicate structure section: {identifier}"
+            description = (n.get("label_description") or "").strip().casefold()
+            reserved = n.get("reserved")
+            status = "live"
+            if reserved:
+                status = "reserved"
+            elif reserved is False and description == PENDING_SECTION_DESCRIPTION:
+                status = "pending"
+            out[identifier] = status
         for c in n.get("children") or []:
             walk(c, in_part)
 
@@ -332,6 +347,32 @@ def structure_sections(title: int, issue_date: str, part: str, cache: Path | Non
 
 def ptext(el: ET.Element) -> str:
     return re.sub(r"\s+", " ", "".join(el.itertext())).strip()
+
+
+def is_pending_section(div: ET.Element, section_id: str, heading: str) -> bool:
+    """Identify an eCFR placeholder whose only body content is an amendment link."""
+    if heading.casefold() != f"§ {section_id} {PENDING_SECTION_DESCRIPTION}":
+        return False
+    amendment = div.find("XREF")
+    if (len(div) != 2 or amendment is None or len(amendment)
+            or (div.text or "").strip() or any((child.tail or "").strip() for child in div)):
+        return False
+
+    amendment_id = amendment.get("ID", "")
+    if not re.fullmatch(r"[0-9]{8}", amendment_id) or not all(
+        re.fullmatch(r"[1-9][0-9]*", amendment.get(attr, "")) for attr in ("REFID", "AMDINSN")
+    ):
+        return False
+    try:
+        published = date.fromisoformat(amendment_id)
+    except ValueError:
+        return False
+    month = FEDERAL_REGISTER_MONTHS[published.month - 1]
+    publication_date = re.escape(f"{month} {published.day}, {published.year}.")
+    return bool(re.fullmatch(
+        r"Link to an amendment published at [1-9][0-9]* FR [1-9][0-9]*, " + publication_date,
+        ptext(amendment),
+    ))
 
 
 def ptext_marked(el: ET.Element) -> str:
@@ -358,6 +399,7 @@ def parse_ecfr_part(title: int, part: str, cache: Path | None) -> dict:
     sections_listed: list[str] = []
     texts: dict[str, str] = {}
     skipped_reserved: list[str] = []
+    skipped_pending: list[str] = []
     for div in root.iter("DIV8"):
         n = div.get("N", "")
         head = ptext(div.find("HEAD")) if div.find("HEAD") is not None else ""
@@ -365,6 +407,9 @@ def parse_ecfr_part(title: int, part: str, cache: Path | None) -> dict:
             continue
         if re.search(r"\[(Reserved|Removed)\]", head) or not re.fullmatch(r"\d+\.\d+", n):
             skipped_reserved.append(f"{n} {head}")
+            continue
+        if is_pending_section(div, n, head):
+            skipped_pending.append(n)
             continue
         sections_listed.append(n)
         ids.append(f"cfr:{n}")
@@ -376,13 +421,20 @@ def parse_ecfr_part(title: int, part: str, cache: Path | None) -> dict:
         problems.extend(probs)
 
     # ---- sanity checks
-    assert len(set(sections_listed)) == len(sections_listed), "duplicate sections"
-    struct_live = {k for k, v in struct.items() if not v and re.fullmatch(r"\d+\.\d+", k)}
+    xml_sections = sections_listed + skipped_pending
+    assert len(set(xml_sections)) == len(xml_sections), "duplicate sections"
+    struct_live = {k for k, v in struct.items() if v == "live" and re.fullmatch(r"\d+\.\d+", k)}
+    struct_pending = {k for k, v in struct.items() if v == "pending" and re.fullmatch(r"\d+\.\d+", k)}
+    xml_pending = set(skipped_pending)
+    assert xml_pending == struct_pending, (
+        f"pending amendment placeholders disagree: XML only {sorted(xml_pending - struct_pending)}, "
+        f"structure only {sorted(struct_pending - xml_pending)}"
+    )
     only_xml = set(sections_listed) - struct_live
     only_struct = struct_live - set(sections_listed)
     assert not only_xml and not only_struct, (only_xml, only_struct)
     # the 'reserved' sections of the structure endpoint must not be in our list
-    assert not (set(sections_listed) & {k for k, v in struct.items() if v})
+    assert not (set(sections_listed) & {k for k, v in struct.items() if v == "reserved"})
     assert len(set(ids)) == len(ids), "duplicate identifiers"
     # independent check: the text's own internal citations ("paragraph (a)(2)(iii) of this
     # section") must be identifiers we derived, for every section that parsed cleanly
@@ -402,13 +454,14 @@ def parse_ecfr_part(title: int, part: str, cache: Path | None) -> dict:
           f"{unresolved} not among derived identifiers: {unresolved_list[:15]}", file=sys.stderr)
     print(f"{title} CFR {part}: {len(sections_listed)} sections, {len(ids)} identifiers "
           f"({len(ids) - len(sections_listed)} paragraph-level); structure endpoint lists "
-          f"{len(struct)} entries of which {len(struct) - len(struct_live)} reserved; "
-          f"{len(skipped_reserved)} reserved/removed skipped; "
+          f"{len(struct)} entries; {len(skipped_reserved)} reserved/removed or nonnumeric sections skipped; "
+          f"{len(skipped_pending)} pending amendment placeholders skipped; "
           f"{len(problems)} sections fell back to top-level paragraphs only", file=sys.stderr)
     for p in problems:
         print("  fallback:", p, file=sys.stderr)
     return {"ids": ids, "url": url, "struct_url": struct_url, "dates": dates, "issue": issue,
-            "problems": problems, "sections": sections_listed, "reserved": skipped_reserved}
+            "problems": problems, "sections": sections_listed, "reserved": skipped_reserved,
+            "pending": skipped_pending}
 
 
 def ecfr_instrument(code: str, title_txt: str, r: dict, title: int) -> dict:
