@@ -15,11 +15,11 @@ def validate_base_url(base_url: str) -> str:
     parts = urlsplit(base_url.strip())
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError(
-            f"Invalid base URL {base_url!r}: it must start with http:// or https:// "
+            "Invalid base URL: it must start with http:// or https:// "
             "and include a host."
         )
     if parts.username or parts.password:
-        raise ValueError("Base URL must not embed credentials; use SAAF_API_KEY instead.")
+        raise ValueError("Base URL must not embed credentials; configure an endpoint key separately.")
     if parts.scheme == "http" and parts.hostname not in _LOOPBACK_HOSTS:
         log.warning(
             "Base URL %s is plain http on a non-local host: the API key and "
