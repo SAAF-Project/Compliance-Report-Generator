@@ -322,6 +322,11 @@ class TestSystemPromptBuilder(unittest.TestCase):
         self.assertIn("ComplianceReport", prompt)
         self.assertIn("gap_risk_summary", prompt)
 
+    def test_model_schema_omits_application_metadata(self):
+        prompt = build_system_prompt(self.audit_input, self.mapping)
+        for token in ("report_id", "generated_at", "audit_input", "disclaimer", "warnings", "reference_checks"):
+            self.assertNotIn(f'"{token}"', prompt)
+
     def test_user_message_contains_company_name(self):
         msg = build_user_message(self.audit_input, self.mapping)
         self.assertIn(self.audit_input.company_name, msg)
