@@ -135,7 +135,7 @@ class TestCheckUrl(EgressTestCase):
             "http://www.ecfr.gov/api",
             "http://publications.europa.eu/resource/celex/32016R0679",
             "ftp://www.ecfr.gov/api",
-            "file:///etc/passwd",
+            "file:///synthetic-clause-fixture.txt",
             "www.ecfr.gov/api",
             "https://www.ecfr.gov.evil.example/api",
             "https://evil.example/www.ecfr.gov",
