@@ -226,6 +226,15 @@ class TestAnthropicClient(unittest.TestCase):
         self.assertEqual(sdk.call_args.kwargs["timeout"], 42)
         self.assertEqual(sdk.call_args.kwargs["base_url"], E.ANTHROPIC_PROXY_BASE)
 
+    def test_direct_custom_client_rejects_ambient_sdk_credentials(self):
+        for env_name in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"):
+            with self.subTest(env_name=env_name), patch.dict(
+                "os.environ", {env_name: "synthetic-ambient-value"}, clear=True,
+            ), patch("anthropic.Anthropic") as sdk:
+                with self.assertRaisesRegex(ValueError, "custom Anthropic endpoint"):
+                    AnthropicClient("synthetic-endpoint-key", "claude-x", 42, E.ANTHROPIC_PROXY_BASE)
+            sdk.assert_not_called()
+
     def test_exposes_the_endpoint_the_sdk_will_call(self):
         with patch("anthropic.Anthropic") as sdk:
             sdk.return_value.base_url = E.ANTHROPIC_DEFAULT_ENDPOINT

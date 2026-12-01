@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from saaf.core.llm.base import LLMError, LLMResponse
 
 log = logging.getLogger("saaf.llm")
+
+
+def validate_custom_anthropic_credentials(base_url: str) -> None:
+    if base_url and (os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_CUSTOM_HEADERS")):
+        raise ValueError(
+            "Unset ANTHROPIC_AUTH_TOKEN and ANTHROPIC_CUSTOM_HEADERS for a custom Anthropic endpoint."
+        )
 
 
 class AnthropicClient:
@@ -19,6 +27,7 @@ class AnthropicClient:
         timeout: float,
         base_url: str = "",
     ) -> None:
+        validate_custom_anthropic_credentials(base_url)
         import anthropic  # lazy: only needed for this provider
 
         self._anthropic = anthropic

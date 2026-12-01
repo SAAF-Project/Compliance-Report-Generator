@@ -207,6 +207,12 @@ class TestConfigBaseUrl(unittest.TestCase):
                 Config()
             self.assertEqual(Config(base_url="").api_key, "synthetic-key")
 
+    def test_custom_anthropic_endpoint_rejects_ambient_sdk_credentials(self):
+        for env_name in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"):
+            with self.subTest(env_name=env_name), _env(**{env_name: "synthetic-ambient-value"}):
+                with self.assertRaisesRegex(EnvironmentError, "custom Anthropic endpoint"):
+                    Config(base_url=E.ANTHROPIC_PROXY_BASE, api_key="synthetic-endpoint-key")
+
     def test_slash_only_environment_value_is_rejected(self):
         with _env(SAAF_BASE_URL=" /// ", ANTHROPIC_API_KEY="synthetic-key"):
             with self.assertRaisesRegex(EnvironmentError, "Invalid base URL"):

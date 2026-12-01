@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass, field
 
 from saaf.core.llm import PROVIDERS, validate_base_url
+from saaf.core.llm.anthropic_client import validate_custom_anthropic_credentials
 
 DEFAULT_PROVIDER = "anthropic"
 _DEFAULT_MODELS = {"anthropic": "claude-opus-4-6"}
@@ -142,6 +143,8 @@ class Config:
         if self.base_url:
             try:
                 self.base_url = validate_base_url(self.base_url)
+                if self.provider == "anthropic":
+                    validate_custom_anthropic_credentials(self.base_url)
             except ValueError as e:
                 raise EnvironmentError(str(e)) from e
 
