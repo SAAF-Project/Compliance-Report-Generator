@@ -40,8 +40,13 @@ class AnthropicClient:
                 system=system,
                 messages=[{"role": "user", "content": user}],
             ) as stream:
-                for _event in stream:
-                    pass  # The final SDK message is the complete response snapshot.
+                saw_message_stop = False
+                for event in stream:
+                    if event.type == "message_stop":
+                        saw_message_stop = True
+                # The SDK can return an accumulated snapshot even after an early EOF.
+                if not saw_message_stop:
+                    raise LLMError("Anthropic response did not complete normally (missing message_stop)")
                 final = stream.get_final_message()
         except anthropic.APIStatusError as e:
             raise LLMError(
