@@ -129,6 +129,16 @@ class Config:
         if not isinstance(base_url, str):
             raise EnvironmentError(f"base_url must be a string, got {type(base_url).__name__}.")
         self.base_url = base_url.strip()
+        if (
+            self.provider == "anthropic"
+            and not self.base_url
+            and not explicit_url
+            and os.environ.get("ANTHROPIC_BASE_URL", "").strip()
+        ):
+            raise EnvironmentError(
+                "Use SAAF_BASE_URL to configure a custom Anthropic endpoint, "
+                "or pass an empty base URL to choose the official endpoint."
+            )
         if self.base_url:
             try:
                 self.base_url = validate_base_url(self.base_url)
