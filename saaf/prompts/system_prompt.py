@@ -124,12 +124,12 @@ def build_user_message(audit_input: AuditInput, mapping: MappingResult) -> str:
                 reg_names.append(m.full_name)
                 break
 
-    # A single JSON line: quotes, braces and newlines in a value are escaped, so
-    # free text cannot end the block. The other fields are constrained Literals.
+    # Keep one JSON line even when input is supplied without model validation.
+    # JSON escapes ASCII controls. Escape the Unicode line separators too.
     engagement_data = json.dumps(
         {"company_name": audit_input.company_name, "country": audit_input.country},
         ensure_ascii=False,
-    )
+    ).translate({0x85: r"\u0085", 0x2028: r"\u2028", 0x2029: r"\u2029"})
 
     return f"""\
 Generate a comprehensive compliance report for the following engagement:

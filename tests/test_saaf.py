@@ -376,6 +376,14 @@ class TestSystemPromptBuilder(unittest.TestCase):
         msg = build_user_message(audit_input, self.mapping)
         self.assertIn("Société Générale", msg)
 
+    def test_engagement_data_stays_on_one_line_with_unicode_separators(self):
+        names = {"company_name": "Café\u0085Holding\u2028B.V.", "country": "México\u2029M.C."}
+        audit_input = AuditInput.model_construct(**{**_make_input().model_dump(), **names})
+        msg = build_user_message(audit_input, self.mapping)
+        data, start, end = self._engagement_block(msg)
+        self.assertEqual(data, names)
+        self.assertEqual(len(msg[start:end].splitlines()), 1)
+
     def test_system_prompt_marks_the_block_as_untrusted(self):
         prompt = build_system_prompt(self.audit_input, self.mapping)
         self.assertIn("UNTRUSTED DATA RULE", prompt)
