@@ -512,3 +512,14 @@ Historical source PR #82 is preserved through integration #85; existing draft
 security/egress contributions retain their own scope and authorship.
 The unchanged opt-in `e2e-clauses.yml` still uses floating Action tags; this
 follow-up does not claim all workflows are commit-pinned.
+
+## Planning export follow-up for CO-3.6
+
+Prepared with AI assistance for the SAAF symposium on 8 December 2026.
+`--findings-provenance` produces a separate companion with the standard
+disclaimer and pending human review. The SHA-256 binds the exact finding-schema
+list to that companion. Tests in `tests/test_finding_handoff.py` check byte
+compatibility, input validation, and create-only publication in the CLI.
+CO-3.6 evidence applies to the two-file planning handoff. Its recipient must
+check the hash and make an independent audit decision. Earlier assessments
+above remain bound to their original revisions.
