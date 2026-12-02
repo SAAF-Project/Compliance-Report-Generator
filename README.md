@@ -1,6 +1,6 @@
 # Compliance Report Generator
 
-Identifies all applicable regulatory frameworks for a financial entity and produces a structured compliance overview to kick off an audit engagement.
+Selects candidate regulatory frameworks from its configured mapping and produces a draft compliance overview for audit planning. An auditor reviews their applicability and confirms the scope.
 
 ## Prerequisites
 
@@ -36,6 +36,10 @@ python cli.py ... --output json
 python cli.py ... --output findings
 ```
 
+The findings-format export contains candidate planning gaps. Review their
+applicability and substantiate each gap with independent evidence before using
+it as a completed audit finding or in an executive conclusion.
+
 ### Prepare a saved report for the finding verifier
 
 This handoff was prepared with AI assistance for the SAAF symposium on
@@ -58,6 +62,12 @@ path in the saved report. Independent evidence references remain unspecified.
 Run the verifier separately on each extracted finding, following its data
 handling and provider guidance. Preparation keeps verification marked as
 `not_assessed`, including when the report yields zero findings.
+
+The ZIP is for the finding verifier. [Executive Summary Writer][executive-summary]
+uses a separate structured input from Finding-analysis. For board reporting,
+use completed, reviewed audit findings.
+
+[executive-summary]: https://github.com/SAAF-Project/Executive-Summary-Writer
 
 ### Choosing a model or endpoint
 
