@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import tempfile
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
@@ -17,12 +18,57 @@ from saaf.core.agent import ComplianceAgent, ComplianceReportError
 from saaf.core.llm.base import strict_json_loads
 from saaf.core.mapper import FrameworkMapper
 from saaf.core.models import DISCLAIMER, ComplianceReport
-from saaf.output.findings import report_to_findings_with_sources
+from saaf.output.findings import findings_json, report_to_findings_with_sources
 
 REPORT_TIMESTAMP = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)",
     re.ASCII,
 )
+
+
+def findings_provenance_path(output_path: Path) -> Path:
+    return output_path.with_name(output_path.name + ".provenance.json")
+
+
+def check_planning_gaps(report: ComplianceReport) -> None:
+    summary = report.gap_risk_summary
+    for values in (summary.critical_gaps, summary.recommended_priority_actions,
+                   *(assessment.key_gaps for assessment in report.framework_assessments)):
+        if any(not value.strip() for value in values):
+            raise ValueError("The saved report contains a blank gap or priority action.")
+
+
+def write_planning_export(report: ComplianceReport, output_path: Path) -> Path:
+    """Publish the original list after its hash-bound planning metadata."""
+    check_planning_gaps(report)
+    findings_raw = findings_json(report).encode("utf-8")
+    companion = findings_provenance_path(output_path)
+    provenance = {
+        "format": "saaf.crg.planning-findings/v1",
+        "source_report_id": report.report_id,
+        "findings_sha256": hashlib.sha256(findings_raw).hexdigest(),
+        "disclaimer": DISCLAIMER,
+        "review_status": "pending_human_review",
+        "verification_status": "not_assessed",
+    }
+    with tempfile.TemporaryDirectory(prefix=".saaf-planning-", dir=output_path.parent) as scratch:
+        payload = Path(scratch) / "findings.json"
+        metadata = Path(scratch) / "provenance.json"
+        payload.write_bytes(findings_raw)
+        metadata.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+        payload.chmod(0o600)
+        metadata.chmod(0o600)
+        if os.path.lexists(output_path):
+            raise FileExistsError(output_path)
+        os.link(metadata, companion)
+        try:
+            os.link(payload, output_path)
+        except OSError:
+            with suppress(OSError):
+                if os.path.samefile(metadata, companion):
+                    companion.unlink()
+            raise
+    return companion
 
 
 def prepare_handoff(report_path: Path, output_path: Path) -> int:
@@ -44,11 +90,7 @@ def prepare_handoff(report_path: Path, output_path: Path) -> int:
     datetime.fromisoformat(timestamp)  # calendar and clock ranges
     report = ComplianceReport.model_validate(data, strict=True)
     ComplianceAgent._check_grounding(report, FrameworkMapper(report.audit_input).map())
-    summary = report.gap_risk_summary
-    for values in (summary.critical_gaps, summary.recommended_priority_actions,
-                   *(assessment.key_gaps for assessment in report.framework_assessments)):
-        if any(not value.strip() for value in values):
-            raise ValueError("The saved report contains a blank gap or priority action.")
+    check_planning_gaps(report)
     findings = report_to_findings_with_sources(report)
     provenance = {
         "version": 1,

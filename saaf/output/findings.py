@@ -26,6 +26,7 @@ Mapping decisions (all values are derived from fields of the report only):
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List
 
 TITLE_MAX_LENGTH = 100
@@ -61,6 +62,10 @@ def report_to_findings(report: Any) -> List[Dict[str, Any]]:
     the same attributes works). The function is pure: no I/O, no mutation.
     """
     return [finding for finding, _ in report_to_findings_with_sources(report)]
+
+
+def findings_json(report: Any) -> str:
+    return json.dumps(report_to_findings(report), indent=2)
 
 
 def report_to_findings_with_sources(report: Any) -> list[tuple[dict, list[str]]]:

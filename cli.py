@@ -7,8 +7,8 @@ Internal Audit Compliance Agent CLI
 from __future__ import annotations
 
 import argparse
-import json
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import get_args
@@ -170,6 +170,8 @@ Examples:
                              "SAAF finding-schema JSON")
     parser.add_argument("--output-file", dest="output_file",
                         help="Save JSON output to this file path")
+    parser.add_argument("--findings-provenance", action="store_true",
+                        help="Save planning provenance next to a new findings JSON file")
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="Show testing approaches for each control (report mode only)")
     parser.add_argument("--dry-run", action="store_true",
@@ -227,6 +229,16 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     _configure_logging(args.log_level)
+    planning_output = None
+    if args.findings_provenance:
+        if args.output != "findings" or not args.output_file or args.dry_run:
+            parser.error("--findings-provenance requires --output findings and --output-file in a report run")
+        from saaf.output.finding_handoff import findings_provenance_path
+        planning_output = Path(args.output_file)
+        if (not planning_output.name or not planning_output.parent.is_dir()
+                or os.path.lexists(planning_output) or os.path.lexists(findings_provenance_path(planning_output))):
+            err_console.print("[red]Choose a new findings path in an existing output directory.[/red]")
+            return 2
 
     # Collect audit input
     if args.interactive:
@@ -337,10 +349,22 @@ def main() -> int:
         report = restore_real_name(report, real_name)
 
     # Output
-    if args.output in ("json", "findings"):
+    if planning_output is not None:
+        from saaf.output.finding_handoff import write_planning_export
+        try:
+            companion = write_planning_export(report, planning_output)
+        except ValueError:
+            err_console.print("[red]Planning export could not be published. Check the report gaps and finding count.[/red]")
+            return 2
+        except OSError:
+            err_console.print("[red]Planning export could not be published. Check both output paths before retrying.[/red]")
+            return 2
+        console.print(f"[green]Planning export saved with provenance:[/green] {safe_markup(str(companion))}")
+        render_references_note(report, mapping, target=err_console)
+    elif args.output in ("json", "findings"):
         if args.output == "findings":
-            from saaf.output.findings import report_to_findings
-            json_str = json.dumps(report_to_findings(report), indent=2)
+            from saaf.output.findings import findings_json
+            json_str = findings_json(report)
         else:
             json_str = report.model_dump_json(indent=2)
         if args.output_file:

@@ -40,6 +40,25 @@ The findings-format export contains candidate planning gaps. Review their
 applicability and substantiate each gap with independent evidence before using
 it as a completed audit finding or in an executive conclusion.
 
+For handoff of the full findings list, export it together with its planning
+provenance. This preserves the existing finding-schema JSON list.
+
+```bash
+python cli.py ... --output findings --output-file findings.json --findings-provenance
+```
+
+Use a new filename in an existing directory. Share `findings.json` with
+`findings.json.provenance.json`. The companion binds the exact list bytes by
+SHA-256 and carries the standard report disclaimer, `pending_human_review` and
+`not_assessed`. A receiver should verify the digest and treat a missing or
+mismatched companion as incomplete planning evidence. The two paths are
+published in order. If a process stops during publication, confirm both files
+before sharing and use a new filename to retry an incomplete export. For an
+individual finding and report pointers, use the verifier ZIP below.
+
+This planning export was prepared with AI assistance for the SAAF symposium
+on 8 December 2026.
+
 ### Prepare a saved report for the finding verifier
 
 This handoff was prepared with AI assistance for the SAAF symposium on
