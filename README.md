@@ -74,9 +74,12 @@ revision for an older report if its framework mapping has changed.
 
 The private ZIP contains one `findings/F-xx.json` file per exported finding and
 `provenance.json`. Keep the manifest with the findings. It records the report ID,
-SHA-256, pointers to each gap occurrence, original disclaimer and pending human review.
-Multiple pointers can explain one deduplicated finding. A report pointer is a
-path in the saved report. Independent evidence references remain unspecified.
+report SHA-256, original disclaimer and pending human review. Each manifest entry
+links to the gap occurrences in the report and includes `finding_sha256` for the
+exact bytes of its finding JSON. Compare that digest against the manifest you
+received from the trusted source before passing a finding to the verifier. For an
+older package without this field, export again from the original saved report if
+you need the per-finding check. Independent audit evidence remains to be supplied.
 
 Run the verifier separately on each extracted finding, following its data
 handling and provider guidance. Preparation keeps verification marked as

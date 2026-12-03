@@ -100,13 +100,20 @@ class FindingHandoffTests(unittest.TestCase):
 
     def test_handoff_uses_existing_findings_and_preserves_all_source_pointers(self):
         self.report["generated_at"] = "2026-11-30T08:00:00Z"
+        self.report["framework_assessments"][0]["key_gaps"][1] = "Synthetic contrôle."
         self.write_report()
         original = self.source.read_bytes()
         with patch("saaf.core.agent.create_client", side_effect=AssertionError("No provider allowed")):
             self.assertEqual(self.run_cli(), 0)
         with ZipFile(self.output) as bundle:
             manifest = json.loads(bundle.read("provenance.json"))
-            items = [json.loads(bundle.read(row["path"])) for row in manifest["findings"]]
+            items = []
+            for record in manifest["findings"]:
+                raw = bundle.read(record["path"])
+                self.assertEqual(record["finding_sha256"], hashlib.sha256(raw).hexdigest())
+                item = json.loads(raw)
+                self.assertEqual(record["id"], item["id"])
+                items.append(item)
         self.assertEqual(items, report_to_findings(ComplianceReport.model_validate(self.report)))
         self.assertEqual(len(items), 2)
         self.assertEqual(manifest["findings"][0]["source_pointers"], [
