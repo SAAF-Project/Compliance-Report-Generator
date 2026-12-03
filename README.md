@@ -73,13 +73,18 @@ framework coverage against this checkout's mapping. Use the matching generator
 revision for an older report if its framework mapping has changed.
 
 The private ZIP contains one `findings/F-xx.json` file per exported finding and
-`provenance.json`. Keep the manifest with the findings. It records the report ID,
-report SHA-256, original disclaimer and pending human review. Each manifest entry
-links to the gap occurrences in the report and includes `finding_sha256` for the
-exact bytes of its finding JSON. Compare that digest against the manifest you
-received from the trusted source before passing a finding to the verifier. For an
-older package without this field, export again from the original saved report if
-you need the per-finding check. Independent audit evidence remains to be supplied.
+`provenance.json`. Open ZIP members by name and keep the manifest with the
+findings. It records the report ID, report SHA-256, pointers to each gap
+occurrence, original disclaimer and pending human review. A pointer is a path
+in the saved report. One deduplicated finding can have several pointers.
+Independent evidence references remain unspecified.
+
+Each manifest entry includes `finding_sha256` for the exact bytes of its
+finding JSON. Obtain the manifest or its own SHA-256 from the exporter through
+your approved evidence channel. Use the resulting trusted manifest to check
+the finding bytes before sending them to the verifier. If an older package
+lacks this field, repeat the export from the original saved report with the
+matching generator revision when you need the per-finding check.
 
 Run the verifier separately on each extracted finding, following its data
 handling and provider guidance. Preparation keeps verification marked as
