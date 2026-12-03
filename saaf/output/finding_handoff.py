@@ -100,24 +100,24 @@ def prepare_handoff(report_path: Path, output_path: Path) -> int:
         "disclaimer": report.disclaimer,
         "review_status": "pending_human_review",
         "verification_status": "not_assessed",
-        "findings": [
-            {
-                "id": item["id"],
-                "path": f"findings/{item['id']}.json",
-                "source_pointers": pointers,
-                "evidence_references_status": "not_supplied",
-            }
-            for item, pointers in findings
-        ],
+        "findings": [],
     }
 
     with tempfile.TemporaryDirectory(prefix=".saaf-handoff-", dir=output_path.parent) as scratch:
         candidate = Path(scratch) / "handoff.zip"
         with ZipFile(candidate, "w") as bundle:
+            for item, pointers in findings:
+                path = f"findings/{item['id']}.json"
+                payload = (json.dumps(item, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+                bundle.writestr(ZipInfo(path), payload)
+                provenance["findings"].append({
+                    "id": item["id"],
+                    "path": path,
+                    "finding_sha256": hashlib.sha256(payload).hexdigest(),
+                    "source_pointers": pointers,
+                    "evidence_references_status": "not_supplied",
+                })
             bundle.writestr(ZipInfo("provenance.json"), json.dumps(provenance, indent=2) + "\n")
-            for (item, _), reference in zip(findings, provenance["findings"], strict=True):
-                bundle.writestr(ZipInfo(reference["path"]),
-                                json.dumps(item, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
         candidate.chmod(0o600)
         os.link(candidate, output_path)
     return len(findings)

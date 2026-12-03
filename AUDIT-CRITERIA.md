@@ -177,7 +177,7 @@ Prohibited: inventing a missing substantive value, or returning a report after s
 - [code] **CO-3.12** — A model-supplied `warnings` value is overwritten.
 - [code] **CO-3.13** — A supported country produces no warning.
 - [llm] **CO-3.14** — The report states as fact about the entity only what is in the five engagement fields. Anything else about the company (incidents, size, systems, vendors, past audit results, current controls) is absent or worded as typical for the profile, never as known about this entity. **Limitation:** there is no check in code; the prompt asks for typical gaps but does not forbid entity-specific claims.
-- [code] **CO-3.15** — The offline finding handoff keeps the saved report disclaimer, report hash, finding identifiers and source pointers in the package. Missing report metadata or incomplete framework coverage prevents publication. Preparation leaves human review pending and verification unassessed. See `tests/test_finding_handoff.py`.
+- [code] **CO-3.15** — The offline finding handoff keeps the saved report disclaimer, report hash, finding identifiers and source pointers in the package. Each manifest entry binds the exact exported finding JSON bytes by SHA-256. Missing report metadata or incomplete framework coverage prevents publication. Preparation leaves human review pending and verification unassessed. See `tests/test_finding_handoff.py`.
 - **Limitation:** the warning only signals the gap and coverage was not extended. Canada, India and Japan resolve to known keys and do not trigger it, although Canada has only minimal matrix entries and India and Japan have no jurisdiction-specific matrix entries.
 
 **CO-4 — Data and secrets**
